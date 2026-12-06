@@ -41,3 +41,14 @@ print('Separated the generated home-model button from the following theme declar
 runpy.run_path(str(ROOT / 'tools/fix_animation_continuity.py'), run_name='__main__')
 runpy.run_path(str(ROOT / 'tools/fix_animation_dispatch.py'), run_name='__main__')
 runpy.run_path(str(ROOT / 'tools/fix_authored_pose_capture.py'), run_name='__main__')
+
+import shutil
+letta_src = ROOT / 'roxanne_letta'
+letta_dst = ROOT / 'app/src/main/assets/characters/letta'
+letta_dst.mkdir(parents=True, exist_ok=True)
+for name in ['persona.md', 'memory.md']:
+    if (letta_src / name).is_file():
+        shutil.copyfile(letta_src / name, letta_dst / name)
+        print('Bundled Roxanne Letta file: ' + name)
+    else:
+        print('Roxanne Letta file not present yet: ' + name)
