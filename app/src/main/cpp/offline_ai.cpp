@@ -71,11 +71,11 @@ extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_chase_companion_OfflineAi_run
         check_stop();
         const llama_vocab * vocab = llama_model_get_vocab(cached_model.get());
         int count = -llama_tokenize(vocab, prompt.data(), prompt.size(), nullptr, 0, false, true);
-        if (count <= 0 || count > 768) throw std::runtime_error("Prompt is too long for the diagnostic context");
+        if (count <= 0 || count > 3900) throw std::runtime_error("Prompt is too long for the diagnostic context");
         std::vector<llama_token> tokens(count);
         count = llama_tokenize(vocab, prompt.data(), prompt.size(), tokens.data(), tokens.size(), false, true);
         if (count <= 0) throw std::runtime_error("Prompt tokenization failed");
-        auto cp = llama_context_default_params(); cp.n_ctx = 1024; cp.n_batch = 128; cp.n_ubatch = 64;
+        auto cp = llama_context_default_params(); cp.n_ctx = 4096; cp.n_batch = 128; cp.n_ubatch = 64;
         cp.n_threads = cp.n_threads_batch = std::clamp<int>(threads, 1, 4); cp.abort_callback = abort_run;
         std::unique_ptr<llama_context, decltype(&llama_free)> context(llama_init_from_model(cached_model.get(), cp), llama_free);
         if (!context) throw std::runtime_error("Could not allocate inference context");
