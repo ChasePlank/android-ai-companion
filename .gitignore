@@ -8,3 +8,5 @@ local.properties
 *.gguf
 .externalNativeBuild/
 .cxx/
+roxanne_letta/
+app/src/main/assets/characters/letta/

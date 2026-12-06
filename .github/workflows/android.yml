@@ -27,6 +27,13 @@ jobs:
         run: |
           python3 -m py_compile tools/fix_editor_callbacks.py
           python3 tools/fix_editor_callbacks.py
+      - name: Bundle Roxanne files and enable private memory sync
+        env:
+          ROXANNE_MEMORY_TOKEN: ${{ secrets.ROXANNE_MEMORY_TOKEN }}
+        run: |
+          python3 -m py_compile tools/apply_roxanne_memory.py tools/fetch_roxanne_files.py
+          python3 tools/apply_roxanne_memory.py
+          python3 tools/fetch_roxanne_files.py
       - uses: actions/setup-java@v5
         with:
           distribution: oracle
