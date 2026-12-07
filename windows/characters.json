@@ -1,0 +1,6 @@
+{
+  "characters": [
+    { "id": "roxanne", "name": "Roxanne", "file": "roxanne_wolf_security_breach.glb", "rig": "roxy", "sync": true },
+    { "id": "loona", "name": "Loona", "file": "loona.glb", "rig": null, "sync": false }
+  ]
+}

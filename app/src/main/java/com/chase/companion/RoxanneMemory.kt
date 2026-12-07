@@ -19,18 +19,33 @@ internal object RoxanneMemory {
     private fun dirty(c: Context) = File(c.filesDir, "letta/memory.dirty")
     private fun token(c: Context): String? = try { c.assets.open("characters/letta/sync_token.txt").bufferedReader().use { it.readText() }.trim().ifEmpty { null } } catch (e: Exception) { null }
 
-    /** Startup: after a total reset the local file is gone, so restore it from GitHub. Retries any unsent change. */
+    /** Remote text wins; local "- " notes the remote lacks are appended, so notes from other devices are never lost. */
+    private fun merge(remoteText: String, localText: String): String {
+        val have = remoteText.lines().map { it.trim() }.toSet()
+        val extra = localText.lines().map { it.trim() }.filter { it.startsWith("- ") && it !in have }.distinct()
+        if (extra.isEmpty()) return remoteText
+        return remoteText + (if (remoteText.endsWith("\n") || remoteText.isEmpty()) "" else "\n") + extra.joinToString("\n") + "\n"
+    }
+
+    /** Startup: pull what other devices wrote, merge it with the local file, and push anything the remote lacks. */
     fun startup(c: Context) { val app = c.applicationContext; io.execute { try {
         val f = file(app); f.parentFile?.mkdirs()
-        if (!f.isFile) { remote(app)?.let { f.writeText(it.first) } }
-        else if (dirty(app).isFile) push(app)
+        val remote = remote(app)
+        if (!f.isFile) { remote?.let { f.writeText(it.first) } }
+        else if (remote != null) {
+            val local = f.readText()
+            val merged = merge(remote.first, local)
+            if (merged != local) f.writeText(merged)
+            if (merged != remote.first) { dirty(app).writeText("1"); push(app) } else dirty(app).delete()
+        } else if (dirty(app).isFile) push(app)
     } catch (e: Exception) { } } }
 
     /** Extracts model-written tags, saves them, and returns the reply without the tags. */
     fun process(c: Context, name: String, reply: String): String {
         if (!isRoxanne(name)) return reply
-        val notes = tag.findAll(reply).map { it.groupValues[1].trim().replace(Regex("\\s+"), " ") }.distinct().take(3).toList()
-        val clean = reply.replace(tag, "").replace(Regex("[ \\t]+\\n"), "\n").trim()
+        val text = AvatarActions.extract(reply)
+        val notes = tag.findAll(text).map { it.groupValues[1].trim().replace(Regex("\\s+"), " ") }.distinct().take(3).toList()
+        val clean = text.replace(tag, "").replace(Regex("[ \\t]+\\n"), "\n").trim()
         if (notes.isNotEmpty()) { val app = c.applicationContext; io.execute { try {
             val f = file(app); f.parentFile?.mkdirs()
             if (!f.isFile) f.writeText(remote(app)?.first ?: try { app.assets.open("characters/letta/memory.md").bufferedReader().use { it.readText() } } catch (e: Exception) { "" })
@@ -38,7 +53,7 @@ internal object RoxanneMemory {
             val fresh = notes.filter { !existing.contains(it) }
             if (fresh.isNotEmpty()) { f.appendText((if (existing.endsWith("\n") || existing.isEmpty()) "" else "\n") + fresh.joinToString("\n") { "- $it" } + "\n"); dirty(app).writeText("1"); push(app) }
         } catch (e: Exception) { } } }
-        return clean.ifEmpty { reply.trim() }
+        return clean.ifEmpty { text.trim() }
     }
 
     private fun open(t: String, method: String): HttpURLConnection = (URL("https://api.github.com/repos/$REPO/contents/$PATH").openConnection() as HttpURLConnection).apply {

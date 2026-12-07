@@ -40,6 +40,10 @@ class IdleFacialAnimator(private val viewer: ModelViewer) {
     private val headTarget = FloatArray(3)
     private var headStart = -1f
     private var headDuration = 0.8f
+    // Action layer: moves requested by the character through [ACT: name] tags (see AvatarActions).
+    private var actName: String? = null
+    private var actStart = 0f
+    private var actDuration = 0f
     var enabled = true
         private set
 
@@ -75,6 +79,7 @@ class IdleFacialAnimator(private val viewer: ModelViewer) {
         nextBlink = between(2.5f, 6.5f); nextGaze = between(1f, 2.5f); gazeStart = -1f
         fromRight = 0f; fromUp = 0f; targetRight = 0f; targetUp = 0f; currentRight = 0f; currentUp = 0f
         headCurrent.fill(0f); headFrom.fill(0f); headTarget.fill(0f); headStart = -1f
+        actName = null
     }
 
     fun update(time: Long) {
@@ -88,9 +93,45 @@ class IdleFacialAnimator(private val viewer: ModelViewer) {
         val delta = (time - lastTime).toDouble() / 1_000_000_000.0
         if (delta < 0.0 || delta > 0.5) { reset(); lastTime = time; return }
         lastTime = time; clock += delta.toFloat()
+        updateAction()
         if (lidsAvailable) updateBlink()
         if (eyesAvailable || headAvailable) updateGaze()
         if (headAvailable) updateHead()
+    }
+
+    /** Starts the next queued action once the previous one has finished. */
+    private fun updateAction() {
+        val current = actName
+        if (current != null && clock - actStart >= actDuration) actName = null
+        if (actName != null) return
+        val next = AvatarActions.next() ?: return
+        actStart = clock
+        when (next) {
+            "blink" -> { actDuration = 0.4f; if (blinkStart < 0f) nextBlink = clock }
+            "nod", "shake" -> { actDuration = 1.2f; actName = next }
+            "squint" -> { actDuration = 2f; actName = next }
+            "sleepy" -> { actDuration = 3f; actName = next }
+            "look_left" -> look(-25f, 0f)
+            "look_right" -> look(18f, 0f)
+            "look_up" -> look(0f, 18f)
+            "look_down" -> look(0f, -18f)
+            "look_center" -> look(0f, 0f)
+        }
+    }
+
+    /** Reuses the gaze machinery so eyes and head follow exactly as they do for idle glances. */
+    private fun look(right: Float, up: Float) {
+        actDuration = 0.4f
+        fromRight = currentRight; fromUp = currentUp
+        targetRight = right; targetUp = up
+        gazeDuration = 0.2f; gazeStart = clock
+        nextGaze = clock + 2.7f
+        if (headAvailable) scheduleHead()
+    }
+
+    private fun envelope(): Float {
+        val elapsed = clock - actStart
+        return minOf(1f, elapsed / 0.15f, (actDuration - elapsed) / 0.25f).coerceIn(0f, 1f)
     }
 
     private fun updateBlink() {
@@ -114,6 +155,11 @@ class IdleFacialAnimator(private val viewer: ModelViewer) {
                 }
             }
         }
+        // squint and sleepy hold the lids partly closed; a normal blink still closes fully on top.
+        when (actName) {
+            "squint" -> closure = maxOf(closure, 0.4f * envelope())
+            "sleepy" -> closure = maxOf(closure, 0.6f * envelope())
+        }
         val pose = FacialCalibration.blinkPose(closure)
         upper.forEach { apply(it, pose.upperXDegrees, 0f) }
         lower.forEach { apply(it, pose.lowerXDegrees, 0f) }
@@ -132,7 +178,7 @@ class IdleFacialAnimator(private val viewer: ModelViewer) {
             val amount = smooth(t)
             currentRight = fromRight + (targetRight - fromRight) * amount
             currentUp = fromUp + (targetUp - fromUp) * amount
-            if (t >= 1f) { gazeStart = -1f; nextGaze = clock + between(1.5f, 4.5f) }
+            if (t >= 1f) { gazeStart = -1f; nextGaze = maxOf(nextGaze, clock + between(1.5f, 4.5f)) }
         }
         if (eyesAvailable) {
             val pose = FacialCalibration.gazePose(currentRight, currentUp)
@@ -165,7 +211,15 @@ class IdleFacialAnimator(private val viewer: ModelViewer) {
             for (i in 0..2) headCurrent[i] = (headFrom[i] + (headTarget[i] - headFrom[i]) * amount).coerceIn(-30f, 30f)
             if (t >= 1f) headStart = -1f
         }
-        apply(head, headCurrent[0], headCurrent[1], headCurrent[2])
+        var pitch = 0f
+        var yaw = 0f
+        if (actName == "nod" || actName == "shake") {
+            val progress = ((clock - actStart) / actDuration).coerceIn(0f, 1f)
+            val wave = 4f * Math.PI.toFloat() * progress
+            if (actName == "nod") pitch = 10f * (0.5f - 0.5f * kotlin.math.cos(wave))
+            else yaw = 15f * kotlin.math.sin(wave) * envelope()
+        }
+        apply(head, headCurrent[0], headCurrent[1] + pitch, headCurrent[2] + yaw)
     }
 
     private fun apply(name: String, xDegrees: Float, yDegrees: Float, zDegrees: Float = 0f) {

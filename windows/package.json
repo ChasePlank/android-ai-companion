@@ -1,0 +1,39 @@
+{
+  "name": "roxy-companion-windows",
+  "version": "0.1.0",
+  "description": "Windows desktop companion: 3D avatar chat using any local model, with Roxanne's memory synced across devices.",
+  "private": true,
+  "type": "module",
+  "main": "src/main/main.js",
+  "scripts": {
+    "prepare-assets": "node scripts/vendor.mjs && node scripts/copy-models.mjs",
+    "start": "npm run prepare-assets && electron .",
+    "test": "node --test \"tests/*.test.js\"",
+    "dist": "npm run prepare-assets && electron-builder --win portable --x64 --publish never"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.chase.roxycompanion",
+    "productName": "Roxy Companion",
+    "directories": { "output": "dist" },
+    "files": [
+      "package.json",
+      "src/**/*",
+      "renderer/**/*",
+      "models/**/*",
+      "characters.json"
+    ],
+    "asar": true,
+    "win": {
+      "target": [{ "target": "portable", "arch": ["x64"] }],
+      "signAndEditExecutable": false
+    },
+    "portable": { "artifactName": "Roxy-Companion-${version}-portable.exe" }
+  }
+}

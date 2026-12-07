@@ -1,0 +1,33 @@
+:root { --bg: #071e37; --card: #0f3152; --ink: #ffe3e0; --label: #ff918a; --accent: #f44c54; --muted: #9fb6cf; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 "Segoe UI", system-ui, sans-serif; }
+body { display: grid; grid-template-rows: auto 1fr; }
+header { display: flex; gap: 12px; align-items: center; padding: 10px 14px; background: var(--card); border-bottom: 1px solid var(--accent); }
+header h1 { font-size: 16px; margin: 0; color: var(--label); }
+#status { flex: 1; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+main { display: grid; grid-template-columns: 1fr 440px; min-height: 0; }
+#stage { position: relative; min-width: 0; min-height: 0; }
+#canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#chat { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--accent); background: rgba(15, 49, 82, .55); }
+#messages { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.msg { max-width: 92%; padding: 8px 12px; border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--card); }
+.msg.user { align-self: flex-end; border: 1px solid var(--accent); }
+.msg.assistant { align-self: flex-start; }
+.msg.error { border: 1px solid var(--accent); color: #ffb3ad; }
+.note { align-self: center; color: var(--muted); font-size: 12px; text-align: center; }
+#composer { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--accent); }
+#input { flex: 1; resize: none; height: 64px; }
+button, select, input, textarea { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--accent); border-radius: 8px; padding: 6px 10px; }
+button { cursor: pointer; }
+button:disabled, textarea:disabled { opacity: .5; cursor: default; }
+button:hover:not(:disabled) { background: #16406a; }
+dialog { width: min(640px, 92vw); max-height: 90vh; overflow-y: auto; color: var(--ink); background: var(--bg); border: 1px solid var(--accent); border-radius: 12px; padding: 18px; }
+dialog::backdrop { background: rgba(0, 0, 0, .6); }
+dialog h2 { margin: 0 0 8px; color: var(--label); font-size: 18px; }
+dialog h3 { margin: 18px 0 6px; color: var(--label); font-size: 15px; }
+.row { display: grid; grid-template-columns: 170px 1fr; gap: 8px; align-items: center; margin: 6px 0; }
+.row input[type=checkbox] { justify-self: start; }
+.hint { color: var(--muted); font-size: 12px; margin: 2px 0 6px; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.orient { position: absolute; left: 12px; bottom: 10px; display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 12px; }
+.orient input { padding: 0; }
