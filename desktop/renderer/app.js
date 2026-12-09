@@ -30,8 +30,32 @@ function renderApprovals(list) {
   }
 }
 
+let voiceAudio = null, voiceToken = 0;
+function stopVoice() { voiceToken++; if (voiceAudio) { voiceAudio.pause(); voiceAudio = null; } }
+async function speakConverted(text) {
+  const mine = ++voiceToken;
+  const res = await fetch('/api/speak', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Companion': '1' }, body: JSON.stringify({ text }) });
+  if (res.status === 204) return true;
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
+  const blob = await res.blob();
+  if (mine !== voiceToken) return true;           // superseded or stopped while converting
+  const a = new Audio(URL.createObjectURL(blob)); voiceAudio = a;
+  a.onplay = () => viewer.setSpeaking(true);
+  a.onended = a.onerror = () => { viewer.setSpeaking(false); URL.revokeObjectURL(a.src); };
+  await a.play();
+  return true;
+}
 function speak(text) {
-  if (!status?.speech || !('speechSynthesis' in window)) return;
+  if (!status?.speech) return;
+  stopVoice();
+  if (status.voice) {
+    speakConverted(text).catch((e) => { add('err', `Roxanne voice unavailable (${e.message}); using the system voice.`); speakSystem(text); });
+    return;
+  }
+  speakSystem(text);
+}
+function speakSystem(text) {
+  if (!('speechSynthesis' in window)) return;
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
   u.onstart = () => viewer.setSpeaking(true);
@@ -41,7 +65,7 @@ function speak(text) {
 
 async function send(text) {
   text = text.trim(); if (!text || busy) return;
-  speechSynthesis?.cancel(); viewer.setSpeaking(false);
+  speechSynthesis?.cancel(); stopVoice(); viewer.setSpeaking(false);
   add('user', text); setBusy(true);
   try {
     const r = await api('/api/chat', { message: text });
@@ -66,7 +90,7 @@ async function boot() {
 
 $('form').addEventListener('submit', (e) => { e.preventDefault(); const t = $('input').value; $('input').value = ''; send(t); });
 $('input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('form').requestSubmit(); } });
-$('stop').onclick = () => { api('/api/chat/stop', {}); speechSynthesis?.cancel(); };
+$('stop').onclick = () => { api('/api/chat/stop', {}); speechSynthesis?.cancel(); stopVoice(); viewer.setSpeaking(false); };
 $('clear').onclick = async () => { await api('/api/chat/clear', {}); log.textContent = ''; };
 
 const dlg = $('settings'), sf = $('settingsForm'); let activeBefore = null;

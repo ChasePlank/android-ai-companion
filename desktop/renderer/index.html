@@ -37,7 +37,8 @@
     <div class="row"><button type="button" id="syncBtn">Sync now</button></div><div id="syncOut" role="status"></div>
     <small>Uses the token below (needs read/write access to that repo's contents). Both devices merge their edits; nothing is deleted.</small></fieldset>
   <label>Memory sync token (private roxanne-memory repo, optional) <input name="memoryToken" type="password"></label>
-  <label><input type="checkbox" name="speech"> Speak replies (system voice, not Roxy's voice)</label>
+  <label><input type="checkbox" name="speech"> Speak replies</label>
+  <fieldset><legend>Roxanne voice</legend><label><input type="checkbox" name="voice.enabled"> Use Roxanne's converted voice (otherwise the system voice)</label><label>Python <input name="voice.python"></label><label>Port <input name="voice.port" type="number"></label><small>One-time: <code>python voice/roxy_voice.py setup</code> after <code>pip install -r voice/requirements.txt</code>.</small></fieldset>
   <div class="row"><button value="save" id="saveSettings">Save</button><button value="cancel">Cancel</button></div>
 </form></dialog>
 <script src="app.js"></script>

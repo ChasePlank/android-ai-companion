@@ -39,7 +39,7 @@ export class Store {
     return merge(DEFAULT_SETTINGS, saved);
   }
   saveSettings(patch) {
-    const allowed = ['provider', 'openai', 'letta', 'memoryToken', 'speech', 'activeAgent', 'tools', 'sync'];
+    const allowed = ['provider', 'openai', 'letta', 'memoryToken', 'speech', 'activeAgent', 'tools', 'sync', 'voice'];
     const clean = Object.fromEntries(Object.entries(patch ?? {}).filter(([k]) => allowed.includes(k)));
     if (clean.provider && !['openai', 'letta'].includes(clean.provider)) throw new Error('Unknown provider');
     const next = merge(this.settings(), clean);

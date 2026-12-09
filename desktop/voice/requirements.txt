@@ -1,0 +1,9 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch>=2.6
+numpy
+scipy
+onnx
+onnxruntime
+transformers>=4.45,<5
+praat-parselmouth
+piper-tts

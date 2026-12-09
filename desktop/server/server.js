@@ -11,6 +11,7 @@ import { chatOpenAI, chatLetta, completeOpenAI, stripThink, numCtxOf } from './l
 import { createTools, ApprovalQueue } from './tools.js';
 import { LettaClient, exportAll } from './letta-export.js';
 import { runSync } from './agent-sync.js';
+import { createVoice } from './voice.js';
 import { buildSystemPrompt } from '../shared/persona.js';
 import { describeControls, parseControl } from '../shared/control.js';
 import { extractNotes, stripRemember } from '../shared/memory.js';
@@ -23,6 +24,7 @@ const MAX_HISTORY_PAIRS = 6, MAX_HISTORY_CHARS = 12000, MAX_USER_CHARS = 8000;
 export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatLetta, completeOpenAI }, rig = ROXANNE_RIG, fetchImpl = fetch }) {
   const state = { history: [], lettaPrimed: false, port: 0 };
   const approvals = new ApprovalQueue();
+  const voice = createVoice({ getSettings: () => store.settings(), fetchImpl });
   const tools = createTools({ store, approvals, fetchImpl });
   const MAX_TOOL_STEPS = 8;
   const json = (res, code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
@@ -96,7 +98,7 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
       if (host !== '127.0.0.1' && host !== 'localhost') return json(res, 403, { error: 'Bad host' });
       if (url.pathname.startsWith('/api/')) {
         if (req.method !== 'GET' && req.headers['x-companion'] !== '1') return json(res, 403, { error: 'Missing X-Companion header' });
-        if (url.pathname === '/api/status' && req.method === 'GET') { const s = store.settings(); return json(res, 200, { persona: store.hasPersona(), provider: s.provider, speech: s.speech, rig: { rest: rig.rest, face: rig.face, file: rig.file } }); }
+        if (url.pathname === '/api/status' && req.method === 'GET') { const s = store.settings(); return json(res, 200, { persona: store.hasPersona(), provider: s.provider, speech: s.speech, voice: !!s.voice?.enabled, rig: { rest: rig.rest, face: rig.face, file: rig.file } }); }
         if (url.pathname === '/api/settings' && req.method === 'GET') return json(res, 200, publicSettings(store.settings()));
         if (url.pathname === '/api/settings' && req.method === 'POST') {
           const patch = await body(req);
@@ -112,6 +114,15 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
           return json(res, 200, publicSettings(saved));
         }
         if (url.pathname === '/api/chat' && req.method === 'POST') { const { message } = await body(req); return json(res, 200, await turn(message)); }
+        if (url.pathname === '/api/speak' && req.method === 'POST') {
+          const { text, mood } = await body(req);
+          if (!voice.enabled()) return json(res, 409, { error: 'Roxanne voice is off' });
+          try {
+            const wav = await voice.speak(String(text ?? '').slice(0, 1500), mood);
+            if (!wav) { res.writeHead(204); return res.end(); }
+            res.writeHead(200, { 'Content-Type': 'audio/wav', 'Cache-Control': 'no-store', 'Content-Length': wav.length }); return res.end(wav);
+          } catch (e) { return json(res, 503, { error: String(e.message ?? e) }); }
+        }
         if (url.pathname === '/api/chat/clear' && req.method === 'POST') { state.history = []; state.lettaPrimed = false; return json(res, 200, { ok: true }); }
         if (url.pathname === '/api/chat/stop' && req.method === 'POST') { approvals.denyAll(); current?.abort(); return json(res, 200, { ok: true }); }
         if (url.pathname === '/api/sync' && req.method === 'GET') return json(res, 200, state.sync);
