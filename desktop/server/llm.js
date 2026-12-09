@@ -97,6 +97,7 @@ export const DEFAULT_SETTINGS = {
   openai: { baseUrl: 'http://127.0.0.1:11434/v1', model: 'qwen3:9b', apiKey: '', maxTokens: 400, numCtx: 32768, ollama: 'auto' },
   letta: { baseUrl: 'https://api.letta.com', apiKey: '', agentId: '' },
   memoryToken: '',
+  activeModel: '',
   voice: { enabled: false, python: 'python', port: 5200 },
   speech: true,
   activeAgent: null,

@@ -78,13 +78,29 @@ async function send(text) {
   finally { setBusy(false); }
 }
 
+async function showModel(file) {
+  try {
+    const r = await viewer.load(`/models/${encodeURIComponent(file)}`);
+    $('state').textContent = '';
+    if (r.missing.length && status.model && !status.model.rigged) add('err', `“${file}” has no matching Roxanne joints, so body gestures are off for this model.`);
+  } catch (e) { add('err', `Could not load model: ${e.message}`); }
+}
+async function refreshModels(active) {
+  const { models, active: cur } = await api('/api/models'); const sel = $('modelSel'); sel.length = 0;
+  for (const m of models) sel.append(new Option(`${m.name}${m.builtin ? ' (built in)' : ''}${m.rigged ? '' : ' - no body gestures'}`, m.file));
+  sel.value = active ?? cur ?? ''; $('modelDel').disabled = !models.find((m) => m.file === sel.value && !m.builtin);
+  return models;
+}
+async function useModel(file) {
+  await api('/api/settings', { activeModel: file }); status = { ...status, ...(await api('/api/status')) };
+  await showModel(file); await refreshModels(file);
+}
 async function boot() {
   status = await api('/api/status');
   viewer = new RoxanneViewer($('view'), ROXANNE_RIG);
   $('banner').hidden = status.persona;
   if (!status.persona) $('banner').textContent = 'Roxanne’s Letta persona files are not bundled in this build, so a generic Roxanne prompt is in use. Run tools/fetch_roxanne_files.py desktop/assets/letta with ROXANNE_MEMORY_TOKEN set.';
-  try { const r = await viewer.load(`/models/${ROXANNE_RIG.file}`); if (r.missing.length) console.warn('Rig joints missing from model:', r.missing); $('state').textContent = ''; }
-  catch (e) { add('err', `Could not load model: ${e.message}`); }
+  await showModel(status.model?.file ?? ROXANNE_RIG.file);
   window.__companion = { viewer, send };
 }
 
@@ -97,7 +113,7 @@ const dlg = $('settings'), sf = $('settingsForm'); let activeBefore = null;
 const get = (o, p) => p.split('.').reduce((a, k) => a?.[k], o);
 $('settingsBtn').onclick = async () => {
   const s = await api('/api/settings');
-  await refreshAgents(s.activeAgent); activeBefore = s.activeAgent ?? null;
+  await refreshAgents(s.activeAgent); activeBefore = s.activeAgent ?? null; await refreshModels();
   $('roots').value = (s.tools.roots ?? []).join('\n');
   for (const el of sf.elements) if (el.name) { const v = get(s, el.name); if (el.type === 'checkbox') el.checked = !!v; else el.value = v ?? ''; }
   dlg.showModal();
@@ -107,6 +123,24 @@ async function refreshAgents(active) {
   sel.length = 1; for (const a of agents) sel.append(new Option(`${a.name}${a.model ? ` (${a.model})` : ''}`, a.slug));
   sel.value = active ?? '';
 }
+$('modelSel').onchange = () => useModel($('modelSel').value).catch((e) => { $('modelOut').textContent = e.message; });
+$('modelImp').onclick = () => $('modelFile').click();
+$('modelFile').onchange = async () => {
+  const f = $('modelFile').files[0]; $('modelFile').value = ''; if (!f) return;
+  const out = $('modelOut'); out.textContent = `Uploading ${f.name} (${(f.size / 1048576).toFixed(1)} MB)…`; $('modelImp').disabled = true;
+  try {
+    const res = await fetch('/api/models?name=' + encodeURIComponent(f.name), { method: 'POST', headers: { 'X-Companion': '1', 'Content-Type': 'application/octet-stream' }, body: f });
+    const j = await res.json(); if (!res.ok) throw new Error(j.error || `HTTP ${res.status}`);
+    status = { ...status, ...(await api('/api/status')) }; await showModel(j.active); await refreshModels(j.active);
+    out.textContent = `Imported ${f.name}: ${j.nodes} joints.`;
+  } catch (e) { out.textContent = `Import failed: ${e.message}`; } finally { $('modelImp').disabled = false; }
+};
+$('modelDel').onclick = async () => {
+  const file = $('modelSel').value; if (!file || !confirm(`Remove “${file}” from this app?`)) return;
+  try { const res = await fetch('/api/models/' + encodeURIComponent(file), { method: 'DELETE', headers: { 'X-Companion': '1' } }); if (!res.ok) throw new Error((await res.json()).error);
+    status = { ...status, ...(await api('/api/status')) }; await showModel(status.model?.file ?? ROXANNE_RIG.file); await refreshModels(status.model?.file); $('modelOut').textContent = 'Removed.'; }
+  catch (e) { $('modelOut').textContent = `Remove failed: ${e.message}`; }
+};
 $('impBtn').onclick = async () => {
   const out = $('impOut'); out.textContent = 'Importing… this can take a while for long histories.'; $('impBtn').disabled = true;
   try {

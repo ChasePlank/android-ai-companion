@@ -67,6 +67,18 @@ export function createTools({ store, approvals, fetchImpl = fetch, spawnImpl = s
   };
   const ask = async (tool, summary) => { if (!(await approvals.request(tool, summary))) throw new Error('The user denied this action'); };
 
+  const repoDir = (p) => { const d = safePath(p); if (!fs.existsSync(path.join(d, '.git'))) throw new Error('Not a git repository (clone it first)'); return d; };
+  /** Runs git without a shell. The GitHub token (if any) is passed for this one call as an HTTP header, so it is never written to disk. */
+  function git(args, cwd, { auth = false, timeout = 60_000 } = {}) {
+    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => /^(PATH|HOME|USERPROFILE|SystemRoot|ComSpec|TEMP|TMP|LANG|APPDATA|LOCALAPPDATA)$/i.test(k)));
+    env.GIT_TERMINAL_PROMPT = '0'; env.GIT_CONFIG_NOSYSTEM = '1';
+    const pre = []; const t = ghToken(); if (auth && t) pre.push('-c', `http.https://github.com/.extraheader=AUTHORIZATION: basic ${Buffer.from('x-access-token:' + t).toString('base64')}`);
+    return new Promise((resolve) => { let out = ''; const c = spawnImpl('git', [...pre, ...args], { cwd, env, windowsHide: true });
+      const kill = setTimeout(() => { c.kill(); out += '\n[timed out]'; }, timeout);
+      const add = (d) => { if (out.length < 40_000) out += d; }; c.stdout?.on('data', add); c.stderr?.on('data', add);
+      c.on('error', (e) => { clearTimeout(kill); resolve({ ok: false, out: 'git could not start: ' + e.message }); });
+      c.on('close', (code) => { clearTimeout(kill); resolve({ ok: code === 0, out: out.split(t || '\u0000').join('***').trim() }); }); });
+  }
   const defs = {
     // ---------------- files ----------------
     list_dir: { group: 'files', description: 'List a directory inside the allowed folders.', params: { path: { type: 'string', description: 'Directory path (absolute, or relative to the first allowed folder). Use "." for the root.' } }, required: ['path'],
@@ -108,6 +120,29 @@ export function createTools({ store, approvals, fetchImpl = fetch, spawnImpl = s
         return `Committed ${p} to ${repo}@${branch} (${r.commit?.sha?.slice(0, 7) ?? '?'})`; } },
     github_create_pr: { group: 'github', approval: true, description: 'Open a pull request. The user must approve.', params: { repo: { type: 'string' }, head: { type: 'string' }, title: { type: 'string' }, body: { type: 'string' } }, required: ['repo', 'head', 'title'],
       run: async ({ repo, head, title, body = '' }) => { if (!REPO.test(repo) || !BRANCH.test(head) || !title) throw new Error('Bad arguments'); const info = await gh('GET', `/repos/${repo}`); await ask('github_create_pr', `OPEN PR in ${repo}\n${head} → ${info.default_branch}\n${title}\n${body.slice(0, 800)}`); const r = await gh('POST', `/repos/${repo}/pulls`, { title, head, base: info.default_branch, body }); return `Opened ${r.html_url}`; } },
+    // ---------------- git (local clones inside the allowed folders) ----------------
+    git_clone: { group: 'git', approval: true, description: 'Clone a GitHub repo into an allowed folder so you can read, edit, test and commit its code. The user must approve.', params: { repo: { type: 'string', description: 'owner/name' }, dir: { type: 'string', description: 'Target folder (default: repo name inside the first allowed folder)' } }, required: ['repo'],
+      run: async ({ repo, dir }) => { if (!REPO.test(repo)) throw new Error('repo must be owner/name'); const target = safePath(dir || repo.split('/')[1], { create: true }); if (fs.existsSync(target) && fs.readdirSync(target).length) throw new Error('Target folder already exists and is not empty');
+        await ask('git_clone', `CLONE https://github.com/${repo}.git\ninto ${target}`); const r = await git(['clone', '--', `https://github.com/${repo}.git`, target], path.dirname(target), { auth: true, timeout: 300_000 }); return r.ok ? `Cloned ${repo} into ${target}` : `Clone failed: ${r.out}`; } },
+    git_status: { group: 'git', description: 'Show branch and changed files of a cloned repo.', params: { path: { type: 'string' } }, required: ['path'], run: async ({ path: p }) => (await git(['status', '-sb'], repoDir(p))).out },
+    git_diff: { group: 'git', description: 'Show uncommitted changes of a cloned repo.', params: { path: { type: 'string' }, staged: { type: 'boolean' } }, required: ['path'], run: async ({ path: p, staged }) => (await git(['diff', ...(staged ? ['--cached'] : []), '--stat', '-p', '--no-color'], repoDir(p))).out || 'No changes' },
+    git_log: { group: 'git', description: 'Recent commits of a cloned repo.', params: { path: { type: 'string' } }, required: ['path'], run: async ({ path: p }) => (await git(['log', '--oneline', '-20'], repoDir(p))).out },
+    git_branch: { group: 'git', description: 'Create and switch to a new branch (work on a branch, never directly on the default branch).', params: { path: { type: 'string' }, name: { type: 'string' } }, required: ['path', 'name'],
+      run: async ({ path: p, name }) => { if (!BRANCH.test(name) || name.startsWith('-') || name.includes('..')) throw new Error('Bad branch name'); const r = await git(['switch', '-c', name], repoDir(p)); return r.ok ? `On new branch ${name}` : `Failed: ${r.out}`; } },
+    git_pull: { group: 'git', description: 'Fast-forward the current branch from GitHub.', params: { path: { type: 'string' } }, required: ['path'], run: async ({ path: p }) => (await git(['pull', '--ff-only'], repoDir(p), { auth: true, timeout: 180_000 })).out },
+    git_commit: { group: 'git', approval: true, description: 'Stage and commit changes in a cloned repo. The user must approve; secret-looking files are never committed.', params: { path: { type: 'string' }, message: { type: 'string' }, files: { type: 'array', items: { type: 'string' }, description: 'Files to stage (default: all changes)' } }, required: ['path', 'message'],
+      run: async ({ path: p, message, files }) => { const d = repoDir(p); if (typeof message !== 'string' || !message.trim() || message.length > 500) throw new Error('Bad message');
+        const add = Array.isArray(files) && files.length ? ['add', '--', ...files.map(String)] : ['add', '-A']; const a = await git(add, d); if (!a.ok) throw new Error(a.out);
+        const names = (await git(['diff', '--cached', '--name-only'], d)).out.split('\n').filter(Boolean); const bad = names.filter((n) => SECRET.test(n));
+        if (bad.length) { await git(['reset', '-q'], d); throw new Error('Refusing to commit secret-looking files: ' + bad.join(', ')); } if (!names.length) throw new Error('Nothing to commit');
+        try { await ask('git_commit', `COMMIT in ${d}\nmessage: ${message}\nfiles:\n${names.slice(0, 40).join('\n')}`); } catch (e) { await git(['reset', '-q'], d); throw e; }
+        const r = await git(['-c', 'user.name=Roxanne Companion', '-c', 'user.email=companion@users.noreply.github.com', 'commit', '-m', message], d); return r.ok ? r.out : `Commit failed: ${r.out}`; } },
+    git_push: { group: 'git', approval: true, description: 'Push the current branch to GitHub. Never pushes the default branch and never forces. The user must approve.', params: { path: { type: 'string' } }, required: ['path'],
+      run: async ({ path: p }) => { const d = repoDir(p); const cur = (await git(['branch', '--show-current'], d)).out.trim(); if (!cur) throw new Error('Detached HEAD');
+        const head = (await git(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'], d)).out.trim().replace(/^origin\//, ''); const defaults = new Set([head, 'main', 'master'].filter(Boolean));
+        if (defaults.has(cur)) throw new Error(`Refusing to push the default branch (${cur}); use git_branch and open a pull request`);
+        const log = (await git(['log', '--oneline', '-5'], d)).out; await ask('git_push', `PUSH branch ${cur} to origin\nrecent commits:\n${log}`);
+        const r = await git(['push', '-u', 'origin', 'HEAD'], d, { auth: true, timeout: 180_000 }); return r.ok ? r.out || `Pushed ${cur}` : `Push failed: ${r.out}`; } },
     // ---------------- memory (imported agents) ----------------
     memory_append: { group: 'memory', description: 'Append a line to one of your memory blocks (e.g. human).', params: { label: { type: 'string' }, text: { type: 'string' } }, required: ['label', 'text'],
       run: ({ label, text }) => { const cur = store.readBlock(label) ?? ''; if (!store.blocks().includes(label) && label !== 'human') throw new Error(`No memory block "${label}". Blocks: ${store.blocks().join(', ')}`); if (typeof text !== 'string' || !text.trim() || text.length > 2000) throw new Error('Bad text'); store.writeBlock(label, cur + (cur === '' || cur.endsWith('\n') ? '' : '\n') + text.trim() + '\n'); return `Saved to ${label}`; } },
@@ -120,6 +155,7 @@ export function createTools({ store, approvals, fetchImpl = fetch, spawnImpl = s
     if (c.enabled && roots().length) g.add('files');
     if (c.enabled && roots().length && c.commands) g.add('commands');
     if (c.enabled && ghToken()) g.add('github');
+    if (c.enabled && roots().length) g.add('git');
     if (store.active()) g.add('memory');
     return g;
   };

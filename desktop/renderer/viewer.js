@@ -30,7 +30,13 @@ export class RoxanneViewer {
     const w = this.canvas.clientWidth || 1, h = this.canvas.clientHeight || 1;
     this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
   }
+  unload() {
+    if (!this.model) return;
+    this.scene.remove(this.model); this.model.traverse((o) => { o.geometry?.dispose?.(); [].concat(o.material ?? []).forEach((m) => m.dispose?.()); });
+    this.model = null; this.bones.clear(); for (const k of Object.keys(this.offsets)) delete this.offsets[k];
+  }
   async load(url) {
+    this.unload();
     const gltf = await new GLTFLoader().loadAsync(url);
     this.model = gltf.scene; this.scene.add(this.model);
     this.model.traverse((o) => { if (o.name && !this.bones.has(o.name)) this.bones.set(o.name, { node: o, base: o.quaternion.clone() }); });

@@ -31,6 +31,8 @@ export class Store {
     this.chain = Promise.resolve();
   }
   #p(...a) { return path.join(this.dir, ...a); }
+  modelsDir() { const d = this.#p('models'); fs.mkdirSync(d, { recursive: true }); return d; }
+  userModels() { return fs.readdirSync(this.modelsDir()).filter((f) => /\.glb$/i.test(f)).sort(); }
   #asset(name) { try { return fs.readFileSync(path.join(this.assets, name), 'utf8'); } catch { return null; } }
 
   settings() {
@@ -39,7 +41,7 @@ export class Store {
     return merge(DEFAULT_SETTINGS, saved);
   }
   saveSettings(patch) {
-    const allowed = ['provider', 'openai', 'letta', 'memoryToken', 'speech', 'activeAgent', 'tools', 'sync', 'voice'];
+    const allowed = ['provider', 'openai', 'letta', 'memoryToken', 'speech', 'activeAgent', 'tools', 'sync', 'voice', 'activeModel'];
     const clean = Object.fromEntries(Object.entries(patch ?? {}).filter(([k]) => allowed.includes(k)));
     if (clean.provider && !['openai', 'letta'].includes(clean.provider)) throw new Error('Unknown provider');
     const next = merge(this.settings(), clean);
