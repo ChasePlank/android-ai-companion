@@ -1,0 +1,134 @@
+// Tools the agent can call: browse files in folders YOU allow, read GitHub, edit memory, and (only with
+// your approval each time) write files, run commands, and commit to GitHub.
+//
+// Safety model
+//  - Reads are limited to the allowed roots. Paths are resolved with realpath, so symlinks and `..`
+//    cannot escape. Secret-looking files (.env, keys, .git/config...) are never readable or writable.
+//  - Anything that changes something outside memory needs an explicit approve click; the request shows
+//    exactly what will happen. No answer for 5 minutes = denied. Stopping a reply denies everything pending.
+//  - Tool output is untrusted data (a file or repo can contain instructions); the system prompt says so,
+//    and approvals are the backstop.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+
+const MAX_READ_BYTES = 200_000, MAX_WRITE_BYTES = 500_000, MAX_RESULT = 20_000;
+const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', '.gradle', '.cxx', '__pycache__', 'release']);
+const SECRET = /(^|[\\/])(\.env(\..*)?|id_(rsa|dsa|ecdsa|ed25519).*|.*\.(pem|key|p12|pfx|keystore|jks)|\.npmrc|\.netrc|\.pypirc|credentials(\.json)?|sync_token\.txt)$|(^|[\\/])\.ssh[\\/]|(^|[\\/])\.git[\\/]config$/i;
+
+export class ApprovalQueue {
+  constructor(timeoutMs = 300_000) { this.pending = new Map(); this.timeoutMs = timeoutMs; }
+  request(tool, summary) {
+    const id = randomUUID();
+    return new Promise((resolve) => {
+      const t = setTimeout(() => this.resolve(id, false), this.timeoutMs);
+      this.pending.set(id, { id, tool, summary, resolve, t });
+    });
+  }
+  list() { return [...this.pending.values()].map(({ id, tool, summary }) => ({ id, tool, summary })); }
+  resolve(id, allow) { const p = this.pending.get(id); if (!p) return false; clearTimeout(p.t); this.pending.delete(id); p.resolve(!!allow); return true; }
+  denyAll() { for (const id of [...this.pending.keys()]) this.resolve(id, false); }
+}
+
+const inside = (root, target) => { const r = path.relative(root, target); return r === '' || (!r.startsWith('..') && !path.isAbsolute(r)); };
+const cap = (s, n = MAX_RESULT) => (s.length > n ? s.slice(0, n) + `\n…[truncated ${s.length - n} chars]` : s);
+const isBinary = (buf) => buf.subarray(0, 4096).includes(0);
+const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const GH_PATH = (p) => { if (typeof p !== 'string' || p.includes('..') || p.startsWith('/') || p.includes('\\')) throw new Error('Bad path'); return p.split('/').map(encodeURIComponent).join('/'); };
+const BRANCH = /^[A-Za-z0-9_./-]{1,100}$/;
+
+export function createTools({ store, approvals, fetchImpl = fetch, spawnImpl = spawn }) {
+  const cfg = () => store.settings().tools;
+  const roots = () => (cfg().roots ?? []).filter((r) => typeof r === 'string' && path.isAbsolute(r)).flatMap((r) => { try { return [fs.realpathSync(r)]; } catch { return []; } });
+  const ghToken = () => cfg().githubToken || process.env.GITHUB_TOKEN || '';
+
+  /** Resolves a user/model path to a real path inside an allowed root. `create` permits a not-yet-existing leaf. */
+  function safePath(p, { create = false } = {}) {
+    const rs = roots(); if (!rs.length) throw new Error('No folders are allowed. Add one in Settings → Agent tools.');
+    if (typeof p !== 'string' || !p || p.includes('\0')) throw new Error('Bad path');
+    const abs = path.isAbsolute(p) ? path.normalize(p) : path.resolve(rs[0], p);
+    let real;
+    if (fs.existsSync(abs)) real = fs.realpathSync(abs);
+    else if (create) { let up = path.dirname(abs); while (!fs.existsSync(up)) { const n = path.dirname(up); if (n === up) break; up = n; } real = path.join(fs.realpathSync(up), path.relative(up, abs)); }
+    else throw new Error(`Not found: ${p}`);
+    if (!rs.some((r) => inside(r, real))) throw new Error('Path is outside the allowed folders');
+    if (SECRET.test(real)) throw new Error('That file looks like a secret and is off limits');
+    return real;
+  }
+
+  const gh = async (method, url, body) => {
+    const t = ghToken(); if (!t) throw new Error('No GitHub token set');
+    const res = await fetchImpl(`https://api.github.com${url}`, { method, headers: { Authorization: `Bearer ${t}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    const text = await res.text();
+    if (!res.ok) throw new Error(`GitHub ${method} ${url} -> ${res.status}: ${text.slice(0, 200)}`);
+    return text ? JSON.parse(text) : {};
+  };
+  const ask = async (tool, summary) => { if (!(await approvals.request(tool, summary))) throw new Error('The user denied this action'); };
+
+  const defs = {
+    // ---------------- files ----------------
+    list_dir: { group: 'files', description: 'List a directory inside the allowed folders.', params: { path: { type: 'string', description: 'Directory path (absolute, or relative to the first allowed folder). Use "." for the root.' } }, required: ['path'],
+      run: ({ path: p }) => { const d = safePath(p); const out = fs.readdirSync(d, { withFileTypes: true }).slice(0, 300).map((e) => { let size = ''; try { if (e.isFile()) size = ` ${fs.statSync(path.join(d, e.name)).size}B`; } catch { /* ignore */ } return `${e.isDirectory() ? 'dir ' : 'file'} ${e.name}${size}`; }); return `${d}\n${out.join('\n')}`; } },
+    read_file: { group: 'files', description: 'Read a text file (200KB max). Optionally a line range.', params: { path: { type: 'string' }, start_line: { type: 'integer' }, max_lines: { type: 'integer' } }, required: ['path'],
+      run: ({ path: p, start_line = 1, max_lines = 400 }) => { const f = safePath(p); const st = fs.statSync(f); if (!st.isFile()) throw new Error('Not a file'); if (st.size > MAX_READ_BYTES * 5) throw new Error('File too large'); const buf = fs.readFileSync(f); if (isBinary(buf)) throw new Error('Binary file'); const lines = buf.toString('utf8').split('\n'); const s = Math.max(1, start_line | 0), n = Math.min(Math.max(1, max_lines | 0), 2000); return cap(lines.slice(s - 1, s - 1 + n).map((l, i) => `${s + i}: ${l}`).join('\n'), MAX_READ_BYTES) + (s - 1 + n < lines.length ? `\n…[${lines.length} lines total]` : ''); } },
+    search_text: { group: 'files', description: 'Search text files under a directory for a string (or regex).', params: { query: { type: 'string' }, path: { type: 'string' }, regex: { type: 'boolean' } }, required: ['query'],
+      run: ({ query, path: p = '.', regex = false }) => {
+        const base = safePath(p); let re; try { re = new RegExp(regex ? query : query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'); } catch { throw new Error('Bad regex'); }
+        const hits = []; let files = 0;
+        const walk = (d) => { if (hits.length >= 100 || files > 3000) return; for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (hits.length >= 100 || files > 3000) return; const full = path.join(d, e.name); if (e.isSymbolicLink()) continue; if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name)) walk(full); } else if (e.isFile() && !SECRET.test(full)) { let st; try { st = fs.statSync(full); } catch { continue; } if (st.size > 1_000_000) continue; files++; const buf = fs.readFileSync(full); if (isBinary(buf)) continue; buf.toString('utf8').split('\n').forEach((l, i) => { if (hits.length < 100 && re.test(l)) hits.push(`${path.relative(base, full) || e.name}:${i + 1}: ${l.trim().slice(0, 200)}`); }); } } };
+        if (fs.statSync(base).isDirectory()) walk(base); else throw new Error('Not a directory');
+        return hits.length ? hits.join('\n') : 'No matches'; } },
+    write_file: { group: 'files', approval: true, description: 'Create or overwrite a text file. The user must approve.', params: { path: { type: 'string' }, content: { type: 'string' } }, required: ['path', 'content'],
+      run: async ({ path: p, content }) => { if (typeof content !== 'string' || Buffer.byteLength(content) > MAX_WRITE_BYTES) throw new Error('Content missing or too large'); const f = safePath(p, { create: true }); const exists = fs.existsSync(f); await ask('write_file', `${exists ? 'OVERWRITE' : 'CREATE'} ${f} (${Buffer.byteLength(content)} bytes)\n---\n${content.slice(0, 1500)}${content.length > 1500 ? '\n…' : ''}`); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, content); return `Wrote ${f}`; } },
+    edit_file: { group: 'files', approval: true, description: 'Replace one exact, unique piece of text in a file. The user must approve.', params: { path: { type: 'string' }, old: { type: 'string' }, new: { type: 'string' } }, required: ['path', 'old', 'new'],
+      run: async ({ path: p, old, new: neu }) => { const f = safePath(p); const text = fs.readFileSync(f, 'utf8'); const n = old ? text.split(old).length - 1 : 0; if (n !== 1) throw new Error(n === 0 ? 'Text to replace was not found' : `Text to replace appears ${n} times; include more context`); await ask('edit_file', `EDIT ${f}\n--- remove\n${old.slice(0, 1200)}\n--- add\n${String(neu).slice(0, 1200)}`); fs.writeFileSync(f, text.replace(old, () => neu)); return `Edited ${f}`; } },
+    run_command: { group: 'commands', approval: true, description: 'Run a shell command in an allowed folder (60s limit). The user must approve every command.', params: { command: { type: 'string' }, cwd: { type: 'string' } }, required: ['command'],
+      run: async ({ command, cwd = '.' }, ctx) => {
+        if (typeof command !== 'string' || !command.trim() || command.length > 2000) throw new Error('Bad command'); const dir = safePath(cwd);
+        await ask('run_command', `RUN in ${dir}\n$ ${command}`);
+        const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => /^(PATH|HOME|USERPROFILE|SystemRoot|ComSpec|TEMP|TMP|LANG|APPDATA|LOCALAPPDATA|JAVA_HOME|ANDROID_HOME)$/i.test(k)));
+        return await new Promise((resolve) => { let out = ''; const c = spawnImpl(command, { cwd: dir, shell: true, env, windowsHide: true }); const kill = setTimeout(() => { c.kill(); out += '\n[timed out after 60s]'; }, 60_000); ctx?.signal?.addEventListener('abort', () => c.kill()); const add = (d) => { if (out.length < MAX_RESULT * 2) out += d; }; c.stdout?.on('data', add); c.stderr?.on('data', add); c.on('close', (code) => { clearTimeout(kill); resolve(cap(out) + `\n[exit ${code}]`); }); c.on('error', (e) => { clearTimeout(kill); resolve(`Failed to start: ${e.message}`); }); }); } },
+    // ---------------- github ----------------
+    github_list_repos: { group: 'github', description: 'List repositories the GitHub token can access.', params: {}, required: [],
+      run: async () => (await gh('GET', '/user/repos?per_page=100&sort=pushed')).map((r) => `${r.full_name}${r.private ? ' (private)' : ''}`).join('\n') },
+    github_read: { group: 'github', description: 'Read a file or list a directory in a GitHub repo.', params: { repo: { type: 'string', description: 'owner/name' }, path: { type: 'string' }, ref: { type: 'string' } }, required: ['repo'],
+      run: async ({ repo, path: p = '', ref }) => { if (!REPO.test(repo)) throw new Error('repo must be owner/name'); if (ref && !BRANCH.test(ref)) throw new Error('Bad ref'); const j = await gh('GET', `/repos/${repo}/contents/${p ? GH_PATH(p) : ''}${ref ? `?ref=${encodeURIComponent(ref)}` : ''}`); if (Array.isArray(j)) return j.map((e) => `${e.type} ${e.path}`).join('\n'); if (SECRET.test(j.path)) throw new Error('Secret-looking file is off limits'); return cap(Buffer.from(j.content ?? '', 'base64').toString('utf8')); } },
+    github_search_code: { group: 'github', description: 'Search code in a repo.', params: { repo: { type: 'string' }, query: { type: 'string' } }, required: ['repo', 'query'],
+      run: async ({ repo, query }) => { if (!REPO.test(repo)) throw new Error('repo must be owner/name'); const j = await gh('GET', `/search/code?q=${encodeURIComponent(`${query} repo:${repo}`)}&per_page=20`); return (j.items ?? []).map((i) => i.path).join('\n') || 'No matches'; } },
+    github_commit_file: { group: 'github', approval: true, description: 'Commit one file to a branch (created from the default branch if missing). Never the default branch. The user must approve.', params: { repo: { type: 'string' }, path: { type: 'string' }, content: { type: 'string' }, message: { type: 'string' }, branch: { type: 'string' } }, required: ['repo', 'path', 'content', 'message', 'branch'],
+      run: async ({ repo, path: p, content, message, branch }) => {
+        if (!REPO.test(repo) || !BRANCH.test(branch) || typeof content !== 'string' || Buffer.byteLength(content) > MAX_WRITE_BYTES || !message) throw new Error('Bad arguments'); if (SECRET.test(p)) throw new Error('Secret-looking file is off limits');
+        const info = await gh('GET', `/repos/${repo}`); if (branch === info.default_branch) throw new Error(`Refusing to commit to the default branch (${branch}); use another branch and a pull request`);
+        await ask('github_commit_file', `COMMIT to ${repo} on branch ${branch}\nfile: ${p}\nmessage: ${message}\n---\n${content.slice(0, 1500)}${content.length > 1500 ? '\n…' : ''}`);
+        let sha; try { const cur = await gh('GET', `/repos/${repo}/contents/${GH_PATH(p)}?ref=${encodeURIComponent(branch)}`); sha = cur.sha; } catch { /* new file or new branch */ }
+        try { await gh('GET', `/repos/${repo}/git/ref/heads/${branch.split('/').map(encodeURIComponent).join('/')}`); } catch { const base = await gh('GET', `/repos/${repo}/git/ref/heads/${info.default_branch}`); await gh('POST', `/repos/${repo}/git/refs`, { ref: `refs/heads/${branch}`, sha: base.object.sha }); }
+        const r = await gh('PUT', `/repos/${repo}/contents/${GH_PATH(p)}`, { message, content: Buffer.from(content).toString('base64'), branch, ...(sha ? { sha } : {}) });
+        return `Committed ${p} to ${repo}@${branch} (${r.commit?.sha?.slice(0, 7) ?? '?'})`; } },
+    github_create_pr: { group: 'github', approval: true, description: 'Open a pull request. The user must approve.', params: { repo: { type: 'string' }, head: { type: 'string' }, title: { type: 'string' }, body: { type: 'string' } }, required: ['repo', 'head', 'title'],
+      run: async ({ repo, head, title, body = '' }) => { if (!REPO.test(repo) || !BRANCH.test(head) || !title) throw new Error('Bad arguments'); const info = await gh('GET', `/repos/${repo}`); await ask('github_create_pr', `OPEN PR in ${repo}\n${head} → ${info.default_branch}\n${title}\n${body.slice(0, 800)}`); const r = await gh('POST', `/repos/${repo}/pulls`, { title, head, base: info.default_branch, body }); return `Opened ${r.html_url}`; } },
+    // ---------------- memory (imported agents) ----------------
+    memory_append: { group: 'memory', description: 'Append a line to one of your memory blocks (e.g. human).', params: { label: { type: 'string' }, text: { type: 'string' } }, required: ['label', 'text'],
+      run: ({ label, text }) => { const cur = store.readBlock(label) ?? ''; if (!store.blocks().includes(label) && label !== 'human') throw new Error(`No memory block "${label}". Blocks: ${store.blocks().join(', ')}`); if (typeof text !== 'string' || !text.trim() || text.length > 2000) throw new Error('Bad text'); store.writeBlock(label, cur + (cur === '' || cur.endsWith('\n') ? '' : '\n') + text.trim() + '\n'); return `Saved to ${label}`; } },
+    memory_replace: { group: 'memory', description: 'Replace exact text inside one of your memory blocks.', params: { label: { type: 'string' }, old: { type: 'string' }, new: { type: 'string' } }, required: ['label', 'old', 'new'],
+      run: ({ label, old, new: neu }) => { const cur = store.readBlock(label); if (cur == null) throw new Error(`No memory block "${label}"`); if (!old || cur.split(old).length !== 2) throw new Error('Old text must appear exactly once'); store.writeBlock(label, cur.replace(old, () => String(neu))); return `Updated ${label}`; } },
+  };
+
+  const enabledGroups = () => {
+    const c = cfg(); const g = new Set();
+    if (c.enabled && roots().length) g.add('files');
+    if (c.enabled && roots().length && c.commands) g.add('commands');
+    if (c.enabled && ghToken()) g.add('github');
+    if (store.active()) g.add('memory');
+    return g;
+  };
+  return {
+    names: () => Object.keys(defs),
+    definitions() { const g = enabledGroups(); return Object.entries(defs).filter(([, d]) => g.has(d.group)).map(([name, d]) => ({ type: 'function', function: { name, description: d.description, parameters: { type: 'object', properties: d.params, required: d.required } } })); },
+    async run(name, args, ctx) {
+      const d = defs[name]; if (!d || !enabledGroups().has(d.group)) return `Error: tool "${name}" is not available`;
+      try { return cap(String(await d.run(args && typeof args === 'object' ? args : {}, ctx))); } catch (e) { return `Error: ${e.message}`; }
+    },
+  };
+}

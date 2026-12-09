@@ -1,0 +1,78 @@
+# Roxanne Companion — desktop (Windows)
+
+Windows build of the Alongside companion. It loads the same `roxanne_wolf_security_breach.glb`, uses the same
+Letta persona and memory files, and lets the agent move the model. One codebase, two ways to run:
+
+- **Windows app** (Electron): `npm run dist` builds an installer and a portable `.exe` into `release/`.
+  CI does this on `windows-latest` (`.github/workflows/windows-desktop.yml`) and uploads the artifact.
+- **Browser**: `npm run web`, then open http://127.0.0.1:5173 (Chrome/Edge). Works on any OS.
+
+## Letta files
+`tools/fetch_roxanne_files.py desktop/assets/letta` (needs `ROXANNE_MEMORY_TOKEN`) copies the private
+`roxanne-memory` files into `assets/letta/` as `persona.md` and `memory.md` (from `human.md` until the app
+writes its own `memory.md`). They are gitignored and bundled into the installer. Without them a generic
+Roxanne prompt is used and a banner says so.
+
+Persona/memory handling is a port of the Android `CharacterPersona.kt` / `RoxanneMemory.kt`: frontmatter
+stripped, 5500-character budgets (memory keeps start + end), `[REMEMBER: note]` tags in model replies are
+appended to `memory.md` and pushed to the private repo when a token is available. Only model replies can change memory.
+
+## Brains
+Settings (gear icon) choose:
+- **Local / OpenAI-compatible model** (default `http://127.0.0.1:12434/v1`, the server the Android app uses; Ollama and LM Studio also work). Persona, memory and body-control instructions go in the system prompt.
+- **Letta agent**: sends only your message to `POST /v1/agents/{id}/messages` and reads the `assistant_message`. The agent keeps its own memory, tools and model. Not yet tested against a live Letta server.
+
+## Bringing your Letta agents over
+Settings → **Import agents from Letta** (or `LETTA_API_KEY=… node scripts/letta-export.mjs`; add `--url http://localhost:8283` for a self-hosted server).
+Each agent is saved to `<data dir>/agents/<name>/` (`%APPDATA%\Roxanne Companion\agents` on Windows):
+`agent.af` (the full Letta agent file, re-importable into any Letta server), `blocks/*.md` (persona, human, …),
+`messages.jsonl` (full history) and `agent.json`. The key is used for the import only and is never saved.
+Pick the agent under Settings → Agent; its `persona` block becomes the persona and the other blocks its memory.
+It then runs on your own model server with no Letta account. Letta nulls tool secrets in exports, so keys the agent used
+must be re-entered here. Letta-side tools (its own memory tools, archival search, MCP tools) are not replayed; the
+local equivalents are below. Archival memory is not exported yet.
+
+## Agent tools (local model only)
+Settings → **Agent tools**. Off by default. When on, the model can call tools:
+
+| Tool | Needs your approval? |
+| --- | --- |
+| `list_dir`, `read_file`, `search_text` inside folders you list | no |
+| `write_file`, `edit_file` inside those folders | **yes, each time** |
+| `run_command` (only if you tick it) | **yes, each time** |
+| `github_list_repos`, `github_read`, `github_search_code` (needs a token) | no |
+| `github_commit_file` (never to the default branch), `github_create_pr` | **yes, each time** |
+| `memory_append`, `memory_replace` on the active agent's own blocks | no |
+
+Paths are resolved with `realpath`, so `..` and symlinks cannot leave the allowed folders; `.env`, keys, `.git/config`
+and similar are never readable or writable. Approvals show exactly what will happen and expire after 5 minutes (= deny).
+File and repo contents are treated as untrusted data in the prompt. Use a fine-grained GitHub token limited to the repos you want.
+The Letta provider cannot use these tools (a cloud agent cannot reach your files).
+
+## Body control
+The agent writes bracketed commands in its reply; they are stripped before display and speech.
+
+| Command | Effect |
+| --- | --- |
+| `[GESTURE: nod]` | `nod`, `shake`, `tilt`, `think`, `wave`, `flick_ears`, `wag_tail` |
+| `[MOVE: head nod=15 turn=-20 hold=2]` | joint + degrees relative to rest. Head/neck/spine/chest: `nod` (+down), `turn` and `tilt` (+ toward viewer's right). Other joints: raw `x y z` |
+| `[GAZE: right=15 up=5]` | both eyes |
+| `[BLINK]`, `[RESET]` | blink; return to neutral |
+
+Every value is clamped to `shared/rig.js` limits; unknown joints/gestures are dropped with a warning (see the
+"Body commands" panel). Jaw, eyelid and rest values are the Android calibration constants. **All other limits are
+seed values, not calibrated on a device** — replace them with your captured limits.
+Idle blinking and a talking jaw (while the system voice speaks) run on joints the agent isn't driving.
+
+## Not included yet
+- Roxy's custom voice (RVC) — replies use the system voice, same as Android.
+- Microphone input / wake word — typing only.
+- Relationship levels and the developer override from `docs/RELATIONSHIP_AND_RESET_DECISIONS.md`.
+- Only Roxanne's model/rig is wired (Fexa and Loona need their own `rig` data).
+
+## Develop
+```
+npm install
+npm test            # unit + server tests (no browser needed)
+npm run build && node scripts/e2e.mjs   # headless Chrome: model loads, a reply moves the bones
+```

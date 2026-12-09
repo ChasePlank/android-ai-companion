@@ -1,0 +1,58 @@
+{
+  "name": "roxanne-companion-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Windows (and any Node/Chromium host) build of the Alongside Roxanne companion",
+  "type": "module",
+  "main": "electron/main.js",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test --test-timeout=30000 \"test/*.test.js\"",
+    "web": "node scripts/build.mjs && node server/server.js",
+    "start": "node scripts/build.mjs && electron .",
+    "dist": "node scripts/build.mjs && electron-builder --win nsis portable --publish never"
+  },
+  "dependencies": {
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8",
+    "esbuild": "0.24.2",
+    "playwright-core": "1.49.1"
+  },
+  "build": {
+    "appId": "com.chase.companion.desktop",
+    "productName": "Roxanne Companion",
+    "files": [
+      "electron/**",
+      "server/**",
+      "shared/**",
+      "dist/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../roxanne_wolf_security_breach.glb",
+        "to": "models/roxanne_wolf_security_breach.glb"
+      },
+      {
+        "from": "assets/letta",
+        "to": "letta"
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "directories": {
+      "output": "release"
+    }
+  }
+}

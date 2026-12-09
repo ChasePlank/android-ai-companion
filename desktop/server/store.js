@@ -1,0 +1,133 @@
+// Persistent state: settings, Roxanne's Letta persona/memory files, and private GitHub memory sync
+// (same repo/path/behaviour as RoxanneMemory.kt: model replies append notes, the file is pushed to
+// ChasePlank/roxanne-memory memory.md, and a missing local file is restored from there).
+
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { DEFAULT_SETTINGS } from './llm.js';
+import { mergeNotes } from '../shared/memory.js';
+
+const REPO = 'ChasePlank/roxanne-memory';
+const REMOTE_PATH = 'memory.md';
+
+export function defaultDataDir() {
+  if (process.env.ROXANNE_DATA_DIR) return process.env.ROXANNE_DATA_DIR;
+  if (process.platform === 'win32' && process.env.APPDATA) return path.join(process.env.APPDATA, 'Roxanne Companion');
+  return path.join(os.homedir(), '.roxanne-companion');
+}
+
+const merge = (base, over) => {
+  const out = { ...base };
+  for (const [k, v] of Object.entries(over ?? {})) out[k] = v && typeof v === 'object' && !Array.isArray(v) && typeof base[k] === 'object' ? merge(base[k], v) : v;
+  return out;
+};
+
+export class Store {
+  /** assetsDir holds bundled letta/persona.md, memory.md, sync_token.txt (gitignored, filled by tools/fetch_roxanne_files.py). */
+  constructor({ dataDir = defaultDataDir(), assetsDir, fetchImpl = fetch, env = process.env } = {}) {
+    this.dir = dataDir; this.assets = assetsDir; this.fetch = fetchImpl; this.env = env;
+    fs.mkdirSync(path.join(this.dir, 'letta'), { recursive: true });
+    this.chain = Promise.resolve();
+  }
+  #p(...a) { return path.join(this.dir, ...a); }
+  #asset(name) { try { return fs.readFileSync(path.join(this.assets, name), 'utf8'); } catch { return null; } }
+
+  settings() {
+    let saved = {};
+    try { saved = JSON.parse(fs.readFileSync(this.#p('settings.json'), 'utf8')); } catch { /* first run */ }
+    return merge(DEFAULT_SETTINGS, saved);
+  }
+  saveSettings(patch) {
+    const allowed = ['provider', 'openai', 'letta', 'memoryToken', 'speech', 'activeAgent', 'tools'];
+    const clean = Object.fromEntries(Object.entries(patch ?? {}).filter(([k]) => allowed.includes(k)));
+    if (clean.provider && !['openai', 'letta'].includes(clean.provider)) throw new Error('Unknown provider');
+    const next = merge(this.settings(), clean);
+    fs.writeFileSync(this.#p('settings.json'), JSON.stringify(next, null, 2));
+    return next;
+  }
+
+  // ---- imported agents (see letta-export.js). Each lives in <data>/agents/<slug>/ with blocks/*.md. ----
+  agentsDir() { return this.#p('agents'); }
+  agents() {
+    const out = [];
+    for (const d of fs.existsSync(this.agentsDir()) ? fs.readdirSync(this.agentsDir()) : []) {
+      try { const m = JSON.parse(fs.readFileSync(path.join(this.agentsDir(), d, 'agent.json'), 'utf8')); out.push({ slug: d, id: m.id, name: m.name, model: m.model }); } catch { /* not an agent folder */ }
+    }
+    return out;
+  }
+  active() { const a = this.settings().activeAgent; return a && this.agents().some((x) => x.slug === a) ? a : null; }
+  #block(slug, label) { return path.join(this.agentsDir(), slug, 'blocks', `${label}.md`); }
+  blocks() {
+    const a = this.active(); if (!a) return [];
+    const dir = path.join(this.agentsDir(), a, 'blocks');
+    return fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.md')).map((f) => f.slice(0, -3)) : [];
+  }
+  readBlock(label) { const a = this.active(); try { return a ? fs.readFileSync(this.#block(a, label), 'utf8') : null; } catch { return null; } }
+  writeBlock(label, text) {
+    const a = this.active(); if (!a) throw new Error('No imported agent is active');
+    if (!/^[A-Za-z0-9._-]+$/.test(label) || label.startsWith('.')) throw new Error('Bad block label');
+    fs.mkdirSync(path.dirname(this.#block(a, label)), { recursive: true });
+    fs.writeFileSync(this.#block(a, label), text);
+  }
+
+  persona() {
+    if (this.active()) return this.readBlock('persona');
+    try { return fs.readFileSync(this.#p('letta/persona.md'), 'utf8'); } catch { return this.#asset('persona.md'); }
+  }
+  memory() {
+    if (this.active()) {
+      const labels = this.blocks().filter((l) => l !== 'persona').sort((a, b) => (a === 'human' ? -1 : b === 'human' ? 1 : a.localeCompare(b)));
+      return labels.map((l) => (l === 'human' ? this.readBlock(l) : `## ${l}\n${this.readBlock(l)}`)).join('\n\n') || null;
+    }
+    try { return fs.readFileSync(this.#p('letta/memory.md'), 'utf8'); } catch { return this.#asset('memory.md'); }
+  }
+  hasPersona() { return !!this.persona(); }
+
+  #token() { return (this.env.ROXANNE_MEMORY_TOKEN || this.settings().memoryToken || this.#asset('sync_token.txt') || '').trim() || null; }
+  async #remote() {
+    const t = this.#token(); if (!t) return null;
+    const res = await this.fetch(`https://api.github.com/repos/${REPO}/contents/${REMOTE_PATH}`, { headers: { Authorization: `Bearer ${t}`, Accept: 'application/vnd.github+json' }, redirect: 'error' });
+    if (res.status !== 200) return null;
+    const j = await res.json();
+    return { text: Buffer.from(j.content.replace(/\n/g, ''), 'base64').toString('utf8'), sha: j.sha };
+  }
+  async #push() {
+    const t = this.#token(); if (!t) return;
+    const remote = await this.#remote();
+    const body = { message: 'Roxanne memory update', content: Buffer.from(fs.readFileSync(this.#p('letta/memory.md'), 'utf8')).toString('base64') };
+    if (remote) body.sha = remote.sha;
+    const res = await this.fetch(`https://api.github.com/repos/${REPO}/contents/${REMOTE_PATH}`, { method: 'PUT', headers: { Authorization: `Bearer ${t}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' }, body: JSON.stringify(body), redirect: 'error' });
+    if (res.ok) fs.rmSync(this.#p('letta/memory.dirty'), { force: true });
+  }
+
+  /** Startup: restore a missing local memory from GitHub; retry any unsent change. Never throws. */
+  async startup() {
+    try {
+      if (!fs.existsSync(this.#p('letta/memory.md'))) {
+        const r = await this.#remote();
+        if (r) fs.writeFileSync(this.#p('letta/memory.md'), r.text);
+      } else if (fs.existsSync(this.#p('letta/memory.dirty'))) await this.#push();
+    } catch { /* best effort */ }
+  }
+
+  /** Appends model-written notes. Serialised so concurrent replies cannot interleave. Returns the notes actually added. */
+  addNotes(notes) {
+    const job = this.chain.then(async () => {
+      if (this.active()) { // imported agents keep memory in their own human block; never synced to the Roxanne repo
+        const { text, added } = mergeNotes(this.readBlock('human') ?? '', notes);
+        if (added.length) this.writeBlock('human', text);
+        return added;
+      }
+      let existing = this.memory() ?? '';
+      const { text, added } = mergeNotes(existing, notes);
+      if (!added.length) return [];
+      fs.writeFileSync(this.#p('letta/memory.md'), text);
+      fs.writeFileSync(this.#p('letta/memory.dirty'), '1');
+      try { await this.#push(); } catch { /* stays dirty; retried at next startup */ }
+      return added;
+    });
+    this.chain = job.catch(() => {});
+    return job;
+  }
+}
