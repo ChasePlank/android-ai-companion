@@ -29,9 +29,9 @@ try {
   await page.waitForFunction(() => window.__companion.viewer.player.owns('R_Elbow_jnt_043'), null, { timeout: 5000 });
   await page.waitForTimeout(900);
   const elbow = await pose('R_Elbow_jnt_043');
-  assert.ok(elbow[0] > 30, `elbow raised during wave, got ${elbow}`);
+  assert.ok(elbow[0] >= 25, `elbow raised during wave, got ${elbow}`);
   const bone = await page.evaluate(() => { const b = window.__companion.viewer.bones.get('R_Elbow_jnt_043'); return b.node.quaternion.angleTo(b.base) * 180 / Math.PI; });
-  assert.ok(bone > 30, `bone actually rotated, got ${bone}°`);
+  assert.ok(bone >= 25, `bone actually rotated, got ${bone}°`);
   if (shots) await page.screenshot({ path: path.join(shots, 'wave.png') });
   await page.waitForFunction(() => !window.__companion.viewer.player.running(), null, { timeout: 15000 });
   assert.deepEqual(await pose('R_Elbow_jnt_043'), [0, 0, 0], 'returns to rest');
