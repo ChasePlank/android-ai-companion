@@ -16,6 +16,9 @@
 <dialog id="settings"><form method="dialog" id="settingsForm">
   <h3>Settings</h3>
   <label>Agent <select name="activeAgent" id="agentSel"><option value="">Roxanne (built-in)</option></select></label>
+  <div id="modeRow" hidden><label>Runs on <select id="modeSel"><option value="local">Local model</option><option value="cloud">Letta cloud (synced automatically)</option></select></label>
+    <label>Letta API key <input type="password" id="modeKey" autocomplete="off" placeholder="only needed for cloud"></label>
+    <div id="modeOut" role="status"></div><div id="conflicts"></div></div>
   <label>Brain <select name="provider"><option value="openai">Local / OpenAI-compatible model</option><option value="letta">Letta agent</option></select></label>
   <fieldset data-for="openai"><legend>Model server</legend>
     <label>Base URL <input name="openai.baseUrl"></label><label>Model <input name="openai.model"></label><label>Context window (tokens) <input name="openai.numCtx" type="number" min="512" step="512"></label><label>API key (optional) <input name="openai.apiKey" type="password"></label></fieldset>

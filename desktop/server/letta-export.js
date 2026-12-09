@@ -10,6 +10,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { recordBaseline } from './agent-cloud.js';
 
 const PAGE = 100;
 const MAX_PAGES = 1000;
@@ -28,6 +29,10 @@ export class LettaClient {
     const text = await res.text();
     if (!res.ok) throw new Error(`Letta ${p} -> HTTP ${res.status}: ${text.slice(0, 200)}`);
     return text;
+  }
+  async patchBlock(agentId, label, value) {
+    const res = await this.fetch(`${this.base}/v1/agents/${encodeURIComponent(agentId)}/core-memory/blocks/${encodeURIComponent(label)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(this.key ? { Authorization: `Bearer ${this.key}` } : {}) }, body: JSON.stringify({ value }) });
+    if (!res.ok) throw new Error(`Letta block ${label} -> HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
   }
   async json(p, query) { return JSON.parse(await this.get(p, query)); }
   /** Cursor-paginated list (`after` = last id). Stops on a short page or a repeated cursor. */
@@ -79,6 +84,7 @@ export async function exportAll({ client, outDir, only, includeMessages = true, 
       catch (e) { log(`  messages failed: ${e.message}`); }
     }
     fs.writeFileSync(path.join(dir, 'agent.json'), JSON.stringify({ id: a.id, name: a.name, description: a.description ?? '', model: a.model ?? a.llm_config?.model ?? null, tools: (a.tools ?? []).map((t) => t.name ?? t), exportedAt: new Date().toISOString(), hasAgentFile: !!af }, null, 2));
+    recordBaseline(dir);
     results.push({ slug, id: a.id, name: a.name, blocks: blocks.length, messages: count, agentFile: !!af });
   }
   return results;

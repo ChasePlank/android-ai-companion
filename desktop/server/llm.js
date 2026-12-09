@@ -98,6 +98,7 @@ export const DEFAULT_SETTINGS = {
   letta: { baseUrl: 'https://api.letta.com', apiKey: '', agentId: '' },
   memoryToken: '',
   activeModel: '',
+  agentModes: {},
   voice: { enabled: false, python: 'python', port: 5200 },
   speech: true,
   activeAgent: null,

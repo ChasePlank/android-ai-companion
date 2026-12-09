@@ -14,6 +14,7 @@ import { runSync } from './agent-sync.js';
 import { createVoice } from './voice.js';
 import { readGlb, rigMatch } from './glb.js';
 import { createAuth } from './auth.js';
+import { plan as cloudPlan, apply as cloudApply, pullAll, agentMeta } from './agent-cloud.js';
 import { buildSystemPrompt } from '../shared/persona.js';
 import { describeControls, parseControl } from '../shared/control.js';
 import { extractNotes, stripRemember } from '../shared/memory.js';
@@ -59,8 +60,27 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
   let syncTimer = null;
   const autoSync = () => { const s = store.settings().sync; if (!s?.enabled || !s.auto) return; clearTimeout(syncTimer); syncTimer = setTimeout(sync, 4000); syncTimer.unref?.(); };
 
+  // An imported agent set to "cloud" chats with the real agent on Letta; "local" runs it on the local model.
+  function effectiveSettings() {
+    const s = store.settings(); const slug = store.active();
+    if (slug && s.agentModes?.[slug] === 'cloud') { const m = agentMeta(store, slug); if (m?.id) return { ...s, provider: 'letta', cloudAgent: true, letta: { ...s.letta, agentId: m.id } }; }
+    return s;
+  }
+  const lettaClient = () => { const l = store.settings().letta; if (!l.apiKey && /api\.letta\.com/.test(l.baseUrl)) throw Object.assign(new Error('Add your Letta API key in Settings first'), { code: 400 }); return new LettaClient({ baseUrl: l.baseUrl, apiKey: l.apiKey, fetchImpl }); };
+  let pendingSwitch = null; // { slug, mode, plan } while the user resolves conflicts
+  async function switchMode(slug, mode, choices) {
+    if (mode !== 'local' && mode !== 'cloud') throw Object.assign(new Error('mode must be local or cloud'), { code: 400 });
+    if (slug !== store.active()) throw Object.assign(new Error('That agent is not active'), { code: 400 });
+    const client = lettaClient();
+    const p = pendingSwitch?.slug === slug && choices ? pendingSwitch.plan : await cloudPlan({ store, slug, client });
+    if (p.conflicts.length && !choices) { pendingSwitch = { slug, mode, plan: p }; return { conflicts: p.conflicts.map(({ label, local, cloud }) => ({ label, local, cloud })) }; }
+    const r = await cloudApply({ plan: p, client, choices: choices ?? {} }); pendingSwitch = null;
+    store.saveSettings({ agentModes: { [slug]: mode } }); state.lettaPrimed = false;
+    return { ok: true, mode, ...r };
+  }
+
   async function turn(message) {
-    const settings = store.settings();
+    const settings = effectiveSettings();
     const user = String(message ?? '').trim();
     if (!user) throw Object.assign(new Error('Empty message'), { code: 400 });
     if (user.length > MAX_USER_CHARS) throw Object.assign(new Error('Message too long'), { code: 400 });
@@ -102,6 +122,7 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
     state.history.push({ role: 'user', content: user }, { role: 'assistant', content: shown });
     try { store.appendHistory('user', user); store.appendHistory('assistant', shown); } catch { /* history is best effort */ }
     const saved = notes.length ? await store.addNotes(notes) : [];
+    if (settings.cloudAgent) { try { pullAll({ store, slug: store.active(), client: lettaClient() }).catch(() => {}); } catch { /* no key */ } } // cloud mode: keep the local copy current
     autoSync();
     return { text: shown, actions, warnings, memorySaved: saved.length, toolLog };
   }
@@ -165,6 +186,10 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
         if (url.pathname === '/api/sync' && req.method === 'GET') return json(res, 200, state.sync);
         if (url.pathname === '/api/sync' && req.method === 'POST') { if (ownerOnly(res)) return; return json(res, 200, await sync()); }
         if (url.pathname === '/api/agents' && req.method === 'GET') return json(res, 200, { agents: store.agents(), active: store.active() });
+        if (url.pathname === '/api/agent/mode' && req.method === 'POST') {
+          if (ownerOnly(res)) return; const { slug, mode, choices } = await body(req);
+          return json(res, 200, await switchMode(String(slug ?? ''), mode, choices && typeof choices === 'object' ? choices : undefined));
+        }
         if (url.pathname === '/api/approvals' && req.method === 'GET') return json(res, 200, { pending: approvals.list() });
         if (url.pathname === '/api/approvals' && req.method === 'POST') { const { id, allow } = await body(req); return json(res, approvals.resolve(String(id), allow === true) ? 200 : 404, { ok: true }); }
         if (url.pathname === '/api/letta/import' && req.method === 'POST') {
