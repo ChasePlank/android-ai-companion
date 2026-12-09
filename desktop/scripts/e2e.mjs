@@ -27,7 +27,7 @@ try {
   await page.waitForSelector('.msg.bot');
   assert.equal(await page.textContent('.msg.bot'), 'Hello!', 'tags stripped from shown text');
   await page.waitForFunction(() => window.__companion.viewer.player.owns('R_Elbow_jnt_043'), null, { timeout: 5000 });
-  await page.waitForTimeout(900);
+  await page.waitForFunction(() => (window.__companion.viewer.offsets.R_Elbow_jnt_043?.[0] ?? 0) >= 25, null, { timeout: 8000 }).catch(() => {});
   const elbow = await pose('R_Elbow_jnt_043');
   assert.ok(elbow[0] >= 25, `elbow raised during wave, got ${elbow}`);
   const bone = await page.evaluate(() => { const b = window.__companion.viewer.bones.get('R_Elbow_jnt_043'); return b.node.quaternion.angleTo(b.base) * 180 / Math.PI; });
