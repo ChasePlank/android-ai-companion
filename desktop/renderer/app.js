@@ -91,6 +91,14 @@ $('impBtn').onclick = async () => {
     $('impKey').value = ''; await refreshAgents($('agentSel').value);
   } catch (e) { out.textContent = `Import failed: ${e.message}`; } finally { $('impBtn').disabled = false; }
 };
+$('syncBtn').onclick = async () => {
+  const out = $('syncOut'); out.textContent = 'Syncing…'; $('syncBtn').disabled = true;
+  try {
+    await api('/api/settings', { sync: { repo: sf.elements['sync.repo'].value.trim(), enabled: true }, ...(sf.elements.memoryToken.value ? { memoryToken: sf.elements.memoryToken.value } : {}) });
+    const r = await api('/api/sync', {});
+    out.textContent = r.error ? `Sync failed: ${r.error}` : `Synced ${r.last.files} files (${r.last.pushed} sent, ${r.last.pulled} received${r.last.conflicts ? `, ${r.last.conflicts} overlapping edits kept both ways` : ''}).`;
+  } catch (e) { out.textContent = `Sync failed: ${e.message}`; } finally { $('syncBtn').disabled = false; }
+};
 sf.addEventListener('submit', async (e) => {
   if (e.submitter?.value !== 'save') return;
   const patch = {};

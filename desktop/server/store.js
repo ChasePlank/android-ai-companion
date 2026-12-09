@@ -39,7 +39,7 @@ export class Store {
     return merge(DEFAULT_SETTINGS, saved);
   }
   saveSettings(patch) {
-    const allowed = ['provider', 'openai', 'letta', 'memoryToken', 'speech', 'activeAgent', 'tools'];
+    const allowed = ['provider', 'openai', 'letta', 'memoryToken', 'speech', 'activeAgent', 'tools', 'sync'];
     const clean = Object.fromEntries(Object.entries(patch ?? {}).filter(([k]) => allowed.includes(k)));
     if (clean.provider && !['openai', 'letta'].includes(clean.provider)) throw new Error('Unknown provider');
     const next = merge(this.settings(), clean);
@@ -83,6 +83,23 @@ export class Store {
     try { return fs.readFileSync(this.#p('letta/memory.md'), 'utf8'); } catch { return this.#asset('memory.md'); }
   }
   hasPersona() { return !!this.persona(); }
+
+  // ---- cross-device sync layout + persisted chat history (see agent-sync.js) ----
+  syncToken() { return this.#token(); }
+  agentLayout() { const a = this.active(); return a ? { root: path.join(this.agentsDir(), a), key: a, imported: true } : { root: this.#p('letta'), key: 'roxanne', imported: false }; }
+  appendHistory(role, content) {
+    const { root } = this.agentLayout(); const ts = Date.now(); const d = new Date(ts);
+    const f = path.join(root, 'history', `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}.jsonl`);
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.appendFileSync(f, JSON.stringify({ id: `${ts.toString(36)}-${Math.random().toString(36).slice(2, 8)}`, ts, role, content: String(content).slice(0, 8000) }) + '\n');
+  }
+  /** Last `n` chat messages across devices, oldest first. */
+  recentHistory(n = 12) {
+    const dir = path.join(this.agentLayout().root, 'history'); const rows = [];
+    const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /^\d{4}-\d{2}\.jsonl$/.test(f)).sort().slice(-2) : [];
+    for (const f of files) for (const l of fs.readFileSync(path.join(dir, f), 'utf8').split('\n')) { try { const o = JSON.parse(l); if ((o.role === 'user' || o.role === 'assistant') && typeof o.content === 'string') rows.push({ role: o.role, content: o.content }); } catch { /* skip */ } }
+    return rows.slice(-n);
+  }
 
   #token() { return (this.env.ROXANNE_MEMORY_TOKEN || this.settings().memoryToken || this.#asset('sync_token.txt') || '').trim() || null; }
   async #remote() {

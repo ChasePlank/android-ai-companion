@@ -66,5 +66,6 @@ export const DEFAULT_SETTINGS = {
   memoryToken: '',
   speech: true,
   activeAgent: null,
+  sync: { enabled: false, repo: 'ChasePlank/roxanne-memory', auto: true },
   tools: { enabled: false, roots: [], githubToken: '', commands: false },
 };

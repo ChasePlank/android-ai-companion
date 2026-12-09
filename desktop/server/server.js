@@ -10,6 +10,7 @@ import { Store } from './store.js';
 import { chatOpenAI, chatLetta, completeOpenAI, stripThink } from './llm.js';
 import { createTools, ApprovalQueue } from './tools.js';
 import { LettaClient, exportAll } from './letta-export.js';
+import { runSync } from './agent-sync.js';
 import { buildSystemPrompt } from '../shared/persona.js';
 import { describeControls, parseControl } from '../shared/control.js';
 import { extractNotes, stripRemember } from '../shared/memory.js';
@@ -28,6 +29,18 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
   const body = (req) => new Promise((ok, bad) => { let n = 0; const c = []; req.on('data', (d) => { n += d.length; if (n > 65536) { bad(new Error('Body too large')); req.destroy(); } else c.push(d); }); req.on('end', () => { try { ok(JSON.parse(Buffer.concat(c).toString() || '{}')); } catch { bad(new Error('Bad JSON')); } }); });
   const publicSettings = (s) => ({ ...s, tools: { ...s.tools, githubToken: s.tools.githubToken ? '••••' : '' }, openai: { ...s.openai, apiKey: s.openai.apiKey ? '••••' : '' }, letta: { ...s.letta, apiKey: s.letta.apiKey ? '••••' : '' }, memoryToken: s.memoryToken ? '••••' : '' });
   let current = null;
+  state.sync = { running: false, last: null, error: null };
+  state.history = store.recentHistory();
+  async function sync() {
+    if (state.sync.running) return state.sync;
+    state.sync.running = true;
+    try { state.sync.last = await runSync(store, { fetchImpl }); state.sync.error = null; state.history = store.recentHistory(); }
+    catch (e) { state.sync.error = String(e.message ?? e).replace(/(ghp_|github_pat_)\w+/g, '***'); }
+    finally { state.sync.running = false; }
+    return state.sync;
+  }
+  let syncTimer = null;
+  const autoSync = () => { const s = store.settings().sync; if (!s?.enabled || !s.auto) return; clearTimeout(syncTimer); syncTimer = setTimeout(sync, 4000); syncTimer.unref?.(); };
 
   async function turn(message) {
     const settings = store.settings();
@@ -69,7 +82,9 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
     const { text, actions, warnings } = parseControl(withoutMemory, rig);
     const shown = text || withoutMemory.replace(/\[[A-Z]+[^\]]*\]/g, '').trim() || '…';
     state.history.push({ role: 'user', content: user }, { role: 'assistant', content: shown });
+    try { store.appendHistory('user', user); store.appendHistory('assistant', shown); } catch { /* history is best effort */ }
     const saved = notes.length ? await store.addNotes(notes) : [];
+    autoSync();
     return { text: shown, actions, warnings, memorySaved: saved.length, toolLog };
   }
 
@@ -86,15 +101,20 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
           const patch = await body(req);
           if (patch.tools?.githubToken === '••••') delete patch.tools.githubToken;
           if (patch.tools?.roots !== undefined && !Array.isArray(patch.tools.roots)) throw Object.assign(new Error('roots must be a list'), { code: 400 });
-          if ('activeAgent' in patch && patch.activeAgent !== store.settings().activeAgent) { state.history = []; }
+          const agentChanged = 'activeAgent' in patch && patch.activeAgent !== store.settings().activeAgent;
           // The UI shows masked secrets; never write the mask back over a real secret.
           for (const sec of [['openai', 'apiKey'], ['letta', 'apiKey']]) if (patch[sec[0]]?.[sec[1]] === '••••') delete patch[sec[0]][sec[1]];
           if (patch.memoryToken === '••••') delete patch.memoryToken;
-          return json(res, 200, publicSettings(store.saveSettings(patch)));
+          if (patch.sync && (typeof patch.sync.repo !== 'string' || !/^[\w.-]+\/[\w.-]+$/.test(patch.sync.repo))) throw Object.assign(new Error('Sync repo must look like owner/name'), { code: 400 });
+          const saved = store.saveSettings(patch);
+          if (agentChanged) state.history = store.recentHistory();
+          return json(res, 200, publicSettings(saved));
         }
         if (url.pathname === '/api/chat' && req.method === 'POST') { const { message } = await body(req); return json(res, 200, await turn(message)); }
         if (url.pathname === '/api/chat/clear' && req.method === 'POST') { state.history = []; state.lettaPrimed = false; return json(res, 200, { ok: true }); }
         if (url.pathname === '/api/chat/stop' && req.method === 'POST') { approvals.denyAll(); current?.abort(); return json(res, 200, { ok: true }); }
+        if (url.pathname === '/api/sync' && req.method === 'GET') return json(res, 200, state.sync);
+        if (url.pathname === '/api/sync' && req.method === 'POST') return json(res, 200, await sync());
         if (url.pathname === '/api/agents' && req.method === 'GET') return json(res, 200, { agents: store.agents(), active: store.active() });
         if (url.pathname === '/api/approvals' && req.method === 'GET') return json(res, 200, { pending: approvals.list() });
         if (url.pathname === '/api/approvals' && req.method === 'POST') { const { id, allow } = await body(req); return json(res, approvals.resolve(String(id), allow === true) ? 200 : 404, { ok: true }); }
@@ -119,13 +139,14 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
       json(res, e.code === 400 ? 400 : 502, { error: String(e.message ?? e) });
     }
   };
+  state.syncNow = sync;
   return { handler, state };
 }
 
 export function startServer({ store, distDir, modelsDir, port = 0, llm, rig, fetchImpl }) {
   const { handler, state } = createApp({ store, distDir, modelsDir, llm, rig, fetchImpl });
   const server = http.createServer(handler);
-  return new Promise((ok, bad) => { server.once('error', bad); server.listen(port, '127.0.0.1', () => { state.port = server.address().port; store.startup(); ok({ server, port: state.port, state }); }); });
+  return new Promise((ok, bad) => { server.once('error', bad); server.listen(port, '127.0.0.1', () => { state.port = server.address().port; store.startup(); if (store.settings().sync?.enabled) state.syncNow?.(); ok({ server, port: state.port, state }); }); });
 }
 
 // `node server/server.js` = browser mode on http://127.0.0.1:5173

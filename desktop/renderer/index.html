@@ -30,6 +30,12 @@
     <label>GitHub token (optional) <input name="tools.githubToken" type="password" autocomplete="off"></label>
     <label><input type="checkbox" name="tools.commands"> Allow shell commands (each one still needs your approval)</label>
     <small>Reading is automatic inside those folders. Writing files, running commands and GitHub commits or pull requests always ask first.</small></fieldset>
+  <fieldset><legend>Sync with my phone</legend>
+    <label><input type="checkbox" name="sync.enabled"> Keep this agent's memory and chat history in sync through a private GitHub repo</label>
+    <label>Repo (owner/name) <input name="sync.repo"></label>
+    <label><input type="checkbox" name="sync.auto"> Sync automatically after each reply</label>
+    <div class="row"><button type="button" id="syncBtn">Sync now</button></div><div id="syncOut" role="status"></div>
+    <small>Uses the token below (needs read/write access to that repo's contents). Both devices merge their edits; nothing is deleted.</small></fieldset>
   <label>Memory sync token (private roxanne-memory repo, optional) <input name="memoryToken" type="password"></label>
   <label><input type="checkbox" name="speech"> Speak replies (system voice, not Roxy's voice)</label>
   <div class="row"><button value="save" id="saveSettings">Save</button><button value="cancel">Cancel</button></div>
