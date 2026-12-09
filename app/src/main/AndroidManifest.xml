@@ -17,5 +17,12 @@
  <activity android:name=".RecoveryActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
  <activity android:name=".VoiceTestActivity" android:label="Roxy Voice Test" android:exported="false"/>
  <activity android:name=".KeytarInspectionActivity" android:label="Keytar inspector" android:exported="false"/>
+  <provider android:name=".SyncInitProvider" android:authorities="${applicationId}.syncinit" android:exported="false" android:initOrder="100"/>
+ <activity android:name=".AgentSettingsActivity" android:label="Roxy assistant settings" android:exported="true"><intent-filter><action android:name="android.intent.action.APPLICATION_PREFERENCES"/><category android:name="android.intent.category.DEFAULT"/></intent-filter></activity>
+ <activity android:name=".SummonActivity" android:label="Roxy" android:exported="true" android:theme="@android:style/Theme.Material.Dialog" android:excludeFromRecents="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize"><intent-filter><action android:name="android.intent.action.ASSIST"/><category android:name="android.intent.category.DEFAULT"/></intent-filter></activity>
+ <service android:name=".RoxyInteractionService" android:exported="true" android:permission="android.permission.BIND_VOICE_INTERACTION" android:label="Roxy"><meta-data android:name="android.voice_interaction" android:resource="@xml/voice_interaction_service"/><intent-filter><action android:name="android.service.voice.VoiceInteractionService"/></intent-filter></service>
+ <service android:name=".RoxySessionService" android:exported="true" android:permission="android.permission.BIND_VOICE_INTERACTION"/>
+ <service android:name=".RoxyRecognitionService" android:exported="true" android:label="Roxy"/>
+ <service android:name=".RoxyTile" android:exported="true" android:label="Roxy" android:icon="@android:drawable/ic_btn_speak_now" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"><intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
  </application>
 </manifest>

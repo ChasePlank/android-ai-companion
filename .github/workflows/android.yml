@@ -34,6 +34,10 @@ jobs:
           python3 -m py_compile tools/apply_roxanne_memory.py tools/fetch_roxanne_files.py
           python3 tools/apply_roxanne_memory.py
           python3 tools/fetch_roxanne_files.py
+      - name: Connect hands-free listening to the phone agent (sync, Hey Roxy)
+        run: |
+          python3 -m py_compile tools/apply_phone_agent.py
+          python3 tools/apply_phone_agent.py
       - uses: actions/setup-java@v5
         with:
           distribution: oracle

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:sessionService="com.chase.companion.RoxySessionService"
+    android:recognitionService="com.chase.companion.RoxyRecognitionService"
+    android:settingsActivity="com.chase.companion.AgentSettingsActivity"
+    android:supportsAssist="true"
+    android:supportsLaunchVoiceAssistFromKeyguard="false" />

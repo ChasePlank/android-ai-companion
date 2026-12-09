@@ -1,0 +1,109 @@
+package com.chase.companion
+
+import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.text.InputType
+import android.widget.ArrayAdapter
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Spinner
+import android.widget.Switch
+import android.widget.TextView
+import android.widget.AdapterView
+import android.view.View
+
+/** One screen for everything the phone agent needs: listening, assistant role, sync, model, tools. */
+class AgentSettingsActivity : Activity() {
+    private lateinit var syncStatus: TextView
+    private lateinit var folders: TextView
+    private val panel get() = (findViewById<ScrollView>(1)).getChildAt(0) as LinearLayout
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        val d = resources.displayMetrics.density
+        val p = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding((16 * d).toInt(), (40 * d).toInt(), (16 * d).toInt(), (16 * d).toInt()) }
+        setContentView(ScrollView(this).apply { id = 1; addView(p) })
+        fun h(t: String) = p.addView(TextView(this).apply { text = t; textSize = 18f; setPadding(0, (18 * d).toInt(), 0, (4 * d).toInt()) })
+        fun note(t: String) = p.addView(TextView(this).apply { text = t; textSize = 13f })
+        fun field(label: String, value: String, secret: Boolean = false, save: (String) -> Unit): EditText {
+            p.addView(TextView(this).apply { text = label })
+            val e = EditText(this).apply { setText(value); setSingleLine(); if (secret) inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                setOnFocusChangeListener { _, f -> if (!f) save(text.toString().trim()) } }
+            p.addView(e); return e
+        }
+        fun button(t: String, a: () -> Unit) = p.addView(Button(this).apply { text = t; setOnClickListener { a() } })
+
+        h("Roxy on your phone")
+        button("Talk to Roxy now") { startActivity(Intent(this, SummonActivity::class.java)) }
+
+        h("Always listening for “Hey Roxy”")
+        val hf = getSharedPreferences("hands_free_options", MODE_PRIVATE)
+        p.addView(Switch(this).apply { text = "Listen for her name (on-device, never sent anywhere)"; isChecked = hf.getBoolean("listening_enabled", false)
+            setOnCheckedChangeListener { _, on -> hf.edit().putBoolean("listening_enabled", on).apply(); if (on) startListening() else stopService(Intent(this@AgentSettingsActivity, HandsFreeService::class.java)) } })
+        note("While this is on Android requires a small notification. Roxy hides it as far as the system allows (silent, no icon bar alert). Say “Hey Roxy” or “Roxy” followed by your request. Android stops background microphone apps after a reboot, so reopen this screen once after restarting.")
+
+        h("Summon with the assistant gesture")
+        button("Choose Roxy as default assistant") { startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) }
+        note("Pick “Roxy” under Digital assistant app. Then your power-button or corner-swipe assistant gesture opens her. You can also add the “Roxy” Quick Settings tile.")
+
+        h("Agent")
+        val agents = listOf<String?>(null) + (AgentSync.prefs(this).getStringSet("agents", emptySet())!!.sorted())
+        p.addView(Spinner(this).apply {
+            adapter = ArrayAdapter(this@AgentSettingsActivity, android.R.layout.simple_spinner_dropdown_item, agents.map { it ?: "Roxanne (built-in)" })
+            setSelection(agents.indexOf(AgentSync.activeAgent(this@AgentSettingsActivity)).coerceAtLeast(0))
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(a: AdapterView<*>?, v: View?, i: Int, id: Long) { val s = agents[i]; if (s == null) AgentSync.prefs(this@AgentSettingsActivity).edit().remove("agent").apply() else AgentSync.prefs(this@AgentSettingsActivity).edit().putString("agent", s).apply() }
+                override fun onNothingSelected(a: AdapterView<*>?) {}
+            }
+        })
+        note("Imported Letta agents appear here after you import them on the desktop, turn on sync there, and tap Sync now below.")
+
+        h("Sync with desktop")
+        p.addView(Switch(this).apply { text = "Keep memory and chat history in sync"; isChecked = AgentSync.enabled(this@AgentSettingsActivity)
+            setOnCheckedChangeListener { _, on -> AgentSync.prefs(this@AgentSettingsActivity).edit().putBoolean("enabled", on).apply() } })
+        field("Private repo (owner/name)", AgentSync.repo(this)) { if (Regex("^[\\w.-]+/[\\w.-]+$").matches(it)) AgentSync.prefs(this).edit().putString("repo", it).apply() }
+        field("GitHub token (contents read/write on that repo)", "", true) { if (it.isNotEmpty()) AgentSync.prefs(this).edit().putString("token", it).apply() }
+        syncStatus = TextView(this).apply { text = AgentSync.status }; p.addView(syncStatus)
+        button("Sync now") { currentFocus?.clearFocus(); syncStatus.text = "Syncing…"; AgentSync.syncNow(this) { syncStatus.text = it } }
+
+        h("Model")
+        field("Model server URL (OpenAI-compatible)", AgentBrain.baseUrl(this)) { if (it.startsWith("http")) AgentBrain.prefs(this).edit().putString("baseUrl", it).apply() }
+        field("Model name", AgentBrain.model(this)) { if (it.isNotEmpty()) AgentBrain.prefs(this).edit().putString("model", it).apply() }
+        field("API key (optional)", "", true) { if (it.isNotEmpty()) AgentBrain.prefs(this).edit().putString("apiKey", it).apply() }
+
+        h("Tools (read-only on the phone)")
+        p.addView(Switch(this).apply { text = "Let the agent use tools"; isChecked = AgentBrain.toolsEnabled(this@AgentSettingsActivity)
+            setOnCheckedChangeListener { _, on -> AgentBrain.prefs(this@AgentSettingsActivity).edit().putBoolean("tools", on).apply() } })
+        folders = TextView(this); p.addView(folders); refreshFolders()
+        button("Share a folder with the agent") { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), 11) }
+        button("Stop sharing all folders") { AgentBrain.prefs(this).edit().remove("trees").apply(); refreshFolders() }
+        field("GitHub token for reading repos (optional)", "", true) { if (it.isNotEmpty()) AgentBrain.prefs(this).edit().putString("githubToken", it).apply() }
+        note("The phone agent can browse shared folders and read GitHub. It can't change files or run commands here; do coding edits and commits from the desktop app, where each one asks for approval.")
+    }
+
+    private fun refreshFolders() { folders.text = AgentBrain.trees(this).let { if (it.isEmpty()) "No folders shared." else "Shared: " + it.joinToString { u -> Uri.parse(u).lastPathSegment ?: u } } }
+
+    private fun startListening() {
+        val need = mutableListOf<String>()
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.RECORD_AUDIO)
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.POST_NOTIFICATIONS)
+        if (need.isNotEmpty()) requestPermissions(need.toTypedArray(), 21) else try { startForegroundService(Intent(this, HandsFreeService::class.java)) } catch (e: RuntimeException) { }
+    }
+    override fun onRequestPermissionsResult(rc: Int, p: Array<out String>, r: IntArray) { super.onRequestPermissionsResult(rc, p, r); if (rc == 21 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startListening() }
+    override fun onResume() { super.onResume(); PersistentListening.resume(this) }
+    @Deprecated("fine for a settings screen") override fun onActivityResult(rc: Int, res: Int, data: Intent?) {
+        super.onActivityResult(rc, res, data)
+        val u = data?.data ?: return
+        if (rc == 11 && res == RESULT_OK) { contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            AgentBrain.prefs(this).edit().putStringSet("trees", AgentBrain.trees(this).toSet() + u.toString()).apply(); refreshFolders() }
+    }
+}

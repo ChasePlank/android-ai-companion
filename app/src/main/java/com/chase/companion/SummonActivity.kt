@@ -1,0 +1,84 @@
+package com.chase.companion
+
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.view.Gravity
+import android.view.inputmethod.EditorInfo
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import java.util.concurrent.Executors
+
+/** The panel that appears when Roxy is summoned (assistant gesture, tile, or ASSIST intent). Text + tap-to-talk. */
+class SummonActivity : Activity() {
+    private val main = Handler(Looper.getMainLooper())
+    private val worker = Executors.newSingleThreadExecutor()
+    private lateinit var log: TextView
+    private lateinit var scroll: ScrollView
+    private lateinit var input: EditText
+    private lateinit var mic: Button
+    private var recognizer: SpeechRecognizer? = null
+    private var busy = false
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        val d = resources.displayMetrics.density
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding((16 * d).toInt(), (16 * d).toInt(), (16 * d).toInt(), (16 * d).toInt()); setBackgroundColor(0xF2201A24.toInt()) }
+        log = TextView(this).apply { setTextColor(0xFFFFFFFF.toInt()); textSize = 16f; setTextIsSelectable(true); text = "Roxy is here. Type or tap the mic." }
+        scroll = ScrollView(this).apply { addView(log) }
+        input = EditText(this).apply { hint = "Talk to Roxy…"; setTextColor(0xFFFFFFFF.toInt()); setHintTextColor(0x99FFFFFF.toInt()); imeOptions = EditorInfo.IME_ACTION_SEND; setSingleLine(false); maxLines = 4
+            setOnEditorActionListener { _, a, _ -> if (a == EditorInfo.IME_ACTION_SEND) { send(); true } else false } }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        mic = Button(this).apply { text = "🎤"; setOnClickListener { listen() } }
+        row.addView(input, LinearLayout.LayoutParams(0, -2, 1f)); row.addView(mic)
+        row.addView(Button(this).apply { text = "Send"; setOnClickListener { send() } })
+        val bottom = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
+        bottom.addView(Button(this).apply { text = "Settings"; setOnClickListener { startActivity(Intent(this@SummonActivity, AgentSettingsActivity::class.java)) } })
+        bottom.addView(Button(this).apply { text = "Close"; setOnClickListener { finish() } })
+        panel.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f)); panel.addView(row); panel.addView(bottom)
+        setContentView(panel)
+        window.setGravity(Gravity.BOTTOM)
+        window.setLayout(-1, (resources.displayMetrics.heightPixels * 0.6).toInt())
+        runCatching { FloatingAvatarOverlay.show(this) }
+        if (intent?.getBooleanExtra("listen", false) == true) listen()
+    }
+
+    private fun append(who: String, text: String) { log.append("\n\n$who: $text"); scroll.post { scroll.fullScroll(android.view.View.FOCUS_DOWN) } }
+
+    private fun send() {
+        val t = input.text.toString().trim(); if (t.isEmpty() || busy) return
+        input.setText(""); append("You", t); busy = true; val mark = log.length(); append("Roxy", "…")
+        worker.execute {
+            val r = try { AgentBrain.reply(this, t) { tool -> main.post { log.append("\n[using $tool]") } } } catch (e: Exception) { "I couldn't reach my model: ${e.message}" }
+            main.post { busy = false; log.text = log.text.toString().take(mark); append("Roxy", r); AgentSync.syncNow(this) }
+        }
+    }
+
+    private fun listen() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 7); return }
+        if (android.os.Build.VERSION.SDK_INT < 31 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) { append("Roxy", "On-device speech recognition isn't available here, so please type."); return }
+        recognizer?.destroy()
+        recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this).also { r ->
+            r.setRecognitionListener(object : RecognitionListener {
+                override fun onResults(b: Bundle?) { val t = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty(); mic.text = "🎤"; if (t.isNotBlank()) { input.setText(t); send() } }
+                override fun onError(e: Int) { mic.text = "🎤" }
+                override fun onPartialResults(b: Bundle?) { b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let { input.setText(it) } }
+                override fun onReadyForSpeech(p: Bundle?) { mic.text = "…" }
+                override fun onBeginningOfSpeech() {}; override fun onRmsChanged(v: Float) {}; override fun onBufferReceived(b: ByteArray?) {}; override fun onEndOfSpeech() {}; override fun onEvent(t: Int, p: Bundle?) {}
+            })
+            r.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true).putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true))
+        }
+    }
+    override fun onRequestPermissionsResult(rc: Int, p: Array<out String>, r: IntArray) { super.onRequestPermissionsResult(rc, p, r); if (rc == 7 && r.firstOrNull() == PackageManager.PERMISSION_GRANTED) listen() }
+    override fun onDestroy() { runCatching { recognizer?.destroy() }; worker.shutdownNow(); super.onDestroy() }
+}
