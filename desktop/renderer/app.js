@@ -113,7 +113,7 @@ const dlg = $('settings'), sf = $('settingsForm'); let activeBefore = null;
 const get = (o, p) => p.split('.').reduce((a, k) => a?.[k], o);
 $('settingsBtn').onclick = async () => {
   const s = await api('/api/settings');
-  await refreshAgents(s.activeAgent); activeBefore = s.activeAgent ?? null; await refreshModels();
+  await refreshAgents(s.activeAgent); activeBefore = s.activeAgent ?? null; await refreshModels(); await refreshAuth();
   $('roots').value = (s.tools.roots ?? []).join('\n');
   for (const el of sf.elements) if (el.name) { const v = get(s, el.name); if (el.type === 'checkbox') el.checked = !!v; else el.value = v ?? ''; }
   dlg.showModal();
@@ -123,6 +123,30 @@ async function refreshAgents(active) {
   sel.length = 1; for (const a of agents) sel.append(new Option(`${a.name}${a.model ? ` (${a.model})` : ''}`, a.slug));
   sel.value = active ?? '';
 }
+let authTimer = null;
+function paintAuth(a) {
+  $('authIn').hidden = a.owner; $('authOut').hidden = !a.owner;
+  $('authState').textContent = a.owner ? `Signed in as ${a.login}. Private features are unlocked.` : a.pending ? `Enter code ${a.pending.userCode} at ${a.pending.verificationUri}` : (a.error ?? (a.configured ? 'Locked. Sign in to use Letta agents, Roxanne’s memory and repo access.' : 'Locked. This build has no GitHub sign-in set up yet.'));
+  $('authIn').disabled = !a.configured;
+}
+async function refreshAuth() { const a = await api('/api/auth'); paintAuth(a); return a; }
+async function afterAuthChange() { status = { ...status, ...(await api('/api/status')) }; await refreshAgents(); }
+$('authIn').onclick = async () => {
+  try {
+    const s = await api('/api/auth/start', {}); window.open(s.verificationUri, '_blank');
+    $('authState').textContent = `Enter code ${s.userCode} at ${s.verificationUri}`; let wait = (s.interval || 5) * 1000;
+    clearTimeout(authTimer);
+    const tick = async () => {
+      try {
+        const r = await api('/api/auth/poll', {});
+        if (r.state === 'pending') { if (r.interval) wait = r.interval * 1000; authTimer = setTimeout(tick, wait); return; }
+        paintAuth(r); if (r.state === 'ok') await afterAuthChange(); else if (r.state === 'denied') $('authState').textContent = 'Sign-in was cancelled.'; else if (r.state === 'expired') $('authState').textContent = 'The code expired. Try again.';
+      } catch (e) { $('authState').textContent = e.message; }
+    };
+    authTimer = setTimeout(tick, wait);
+  } catch (e) { $('authState').textContent = e.message; }
+};
+$('authOut').onclick = async () => { clearTimeout(authTimer); paintAuth(await api('/api/auth/logout', {})); await afterAuthChange(); };
 $('modelSel').onchange = () => useModel($('modelSel').value).catch((e) => { $('modelOut').textContent = e.message; });
 $('modelImp').onclick = () => $('modelFile').click();
 $('modelFile').onchange = async () => {

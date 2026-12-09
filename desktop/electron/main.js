@@ -19,6 +19,7 @@ app.whenReady().then(async () => {
   const store = new Store({
     dataDir: app.getPath('userData'),
     assetsDir: packaged ? path.join(process.resourcesPath, 'letta') : path.join(root, 'assets/letta'),
+    lockToOwner: true,
   });
   const { port } = await startServer({
     store,

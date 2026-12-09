@@ -13,6 +13,7 @@ import { LettaClient, exportAll } from './letta-export.js';
 import { runSync } from './agent-sync.js';
 import { createVoice } from './voice.js';
 import { readGlb, rigMatch } from './glb.js';
+import { createAuth } from './auth.js';
 import { buildSystemPrompt } from '../shared/persona.js';
 import { describeControls, parseControl } from '../shared/control.js';
 import { extractNotes, stripRemember } from '../shared/memory.js';
@@ -27,6 +28,8 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
   const approvals = new ApprovalQueue();
   const voice = createVoice({ getSettings: () => store.settings(), fetchImpl });
   const tools = createTools({ store, approvals, fetchImpl });
+  const auth = createAuth({ store, fetchImpl });
+  const ownerOnly = (res) => { if (store.locked) { json(res, 403, { error: 'Sign in as the owner (GitHub) to use this.' }); return true; } return false; };
   const MAX_TOOL_STEPS = 8;
   const MAX_MODEL_BYTES = 250 * 1024 * 1024, SAFE_MODEL = /^[A-Za-z0-9][A-Za-z0-9._ -]{0,80}\.glb$/i;
   const userModelPath = (n) => path.join(store.modelsDir(), n);
@@ -110,6 +113,10 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
       if (host !== '127.0.0.1' && host !== 'localhost') return json(res, 403, { error: 'Bad host' });
       if (url.pathname.startsWith('/api/')) {
         if (req.method !== 'GET' && req.headers['x-companion'] !== '1') return json(res, 403, { error: 'Missing X-Companion header' });
+        if (url.pathname === '/api/auth' && req.method === 'GET') return json(res, 200, auth.status());
+        if (url.pathname === '/api/auth/start' && req.method === 'POST') return json(res, 200, await auth.start());
+        if (url.pathname === '/api/auth/poll' && req.method === 'POST') { const r = await auth.poll(); if (r.state === 'ok') state.history = store.recentHistory(); return json(res, 200, { ...r, ...auth.status() }); }
+        if (url.pathname === '/api/auth/logout' && req.method === 'POST') { auth.logout(); state.history = []; state.lettaPrimed = false; return json(res, 200, auth.status()); }
         if (url.pathname === '/api/status' && req.method === 'GET') { const s = store.settings(); return json(res, 200, { persona: store.hasPersona(), provider: s.provider, speech: s.speech, voice: !!s.voice?.enabled, model: activeModel(), rig: { rest: rig.rest, face: rig.face, file: rig.file } }); }
         if (url.pathname === '/api/settings' && req.method === 'GET') return json(res, 200, publicSettings(store.settings()));
         if (url.pathname === '/api/settings' && req.method === 'POST') {
@@ -156,11 +163,12 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
         if (url.pathname === '/api/chat/clear' && req.method === 'POST') { state.history = []; state.lettaPrimed = false; return json(res, 200, { ok: true }); }
         if (url.pathname === '/api/chat/stop' && req.method === 'POST') { approvals.denyAll(); current?.abort(); return json(res, 200, { ok: true }); }
         if (url.pathname === '/api/sync' && req.method === 'GET') return json(res, 200, state.sync);
-        if (url.pathname === '/api/sync' && req.method === 'POST') return json(res, 200, await sync());
+        if (url.pathname === '/api/sync' && req.method === 'POST') { if (ownerOnly(res)) return; return json(res, 200, await sync()); }
         if (url.pathname === '/api/agents' && req.method === 'GET') return json(res, 200, { agents: store.agents(), active: store.active() });
         if (url.pathname === '/api/approvals' && req.method === 'GET') return json(res, 200, { pending: approvals.list() });
         if (url.pathname === '/api/approvals' && req.method === 'POST') { const { id, allow } = await body(req); return json(res, approvals.resolve(String(id), allow === true) ? 200 : 404, { ok: true }); }
         if (url.pathname === '/api/letta/import' && req.method === 'POST') {
+          if (ownerOnly(res)) return;
           // The Letta key is used for this request only and never stored.
           const { baseUrl, apiKey, only, includeMessages } = await body(req);
           if (typeof baseUrl !== 'string' || !/^https?:\/\//.test(baseUrl)) throw Object.assign(new Error('baseUrl must be http(s)'), { code: 400 });
@@ -182,19 +190,20 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
     }
   };
   state.syncNow = sync;
+  state.auth = auth;
   return { handler, state };
 }
 
 export function startServer({ store, distDir, modelsDir, port = 0, llm, rig, fetchImpl }) {
   const { handler, state } = createApp({ store, distDir, modelsDir, llm, rig, fetchImpl });
   const server = http.createServer(handler);
-  return new Promise((ok, bad) => { server.once('error', bad); server.listen(port, '127.0.0.1', () => { state.port = server.address().port; store.startup(); if (store.settings().sync?.enabled) state.syncNow?.(); ok({ server, port: state.port, state }); }); });
+  return new Promise((ok, bad) => { server.once('error', bad); server.listen(port, '127.0.0.1', () => { state.port = server.address().port; state.auth?.restore().then(() => { store.startup(); if (store.settings().sync?.enabled) state.syncNow?.(); }); ok({ server, port: state.port, state }); }); });
 }
 
 // `node server/server.js` = browser mode on http://127.0.0.1:5173
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = path.resolve(here, '..');
-  const store = new Store({ assetsDir: path.join(root, 'assets/letta') });
+  const store = new Store({ assetsDir: path.join(root, 'assets/letta'), lockToOwner: true });
   const { port } = await startServer({ store, distDir: path.join(root, 'dist'), modelsDir: path.resolve(root, '..'), port: Number(process.env.PORT) || 5173 });
   console.log(`Roxanne companion running at http://127.0.0.1:${port}  (persona ${store.hasPersona() ? 'loaded' : 'MISSING — using fallback'})`);
 }
