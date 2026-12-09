@@ -18,5 +18,16 @@ swap('Regex("^\\\\s*(roxy|roxanne|loona|fexa)\\\\b', 'Regex("^\\\\s*(?:(?:hey|hi
 swap('.setContentTitle("Roxy — local listening TEST").setContentText(message.take(180))', '.setContentTitle("Roxy").setContentText("Listening for “Hey Roxy”")')
 # Save each exchange to the history that syncs with the desktop app.
 swap('if (answer.isEmpty()) throw IOException("Empty local reply")', 'if (answer.isEmpty()) throw IOException("Empty local reply")\n                AgentSync.appendHistory(this, AgentSync.activeAgent(this), "user", prompt); AgentSync.appendHistory(this, AgentSync.activeAgent(this), "assistant", answer)')
+# Body movement: tell the model about its body, and act on the tags in its reply.
+swap('put("content", CharacterPersona.prompt(this,CompanionCue.name))', 'put("content", CharacterPersona.prompt(this,CompanionCue.name) + BodyControl.help(CompanionCue.name))')
+swap('val answer = RoxanneMemory.process(', 'val answer = BodyControl.process(CompanionCue.name, RoxanneMemory.process(')
+swap('.getString("content").trim())', '.getString("content").trim()))')
 hf.write_text(s)
+
+ov = root / 'FloatingAvatarOverlay.kt'
+o = ov.read_text()
+a = 'if (ready) { idle?.update(time); v.animator?.updateBoneMatrices() }'
+assert o.count(a) == 1, 'overlay frame anchor changed'
+o = o.replace(a, 'if (ready) { idle?.update(time); BodyControl.update(v, time, character == 0); v.animator?.updateBoneMatrices() }', 1)
+ov.write_text(o)
 print('phone agent patch applied')

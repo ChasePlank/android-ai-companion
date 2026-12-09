@@ -1,0 +1,291 @@
+{
+ "parse": [
+  {
+   "reply": "Hello! [GESTURE: wave] nice to see you",
+   "text": "Hello! nice to see you",
+   "actions": [
+    "animation|gesture:wave|1.000|0.500,0.000,Head_jnt_06=-6.000/10.000/0.000,R_Elbow_jnt_043=60.000/0.000/0.000,R_Shoulder_jnt_042=-28.000/0.000/0.000;0.220,0.000,Head_jnt_06=-6.000/10.000/0.000,R_Elbow_jnt_043=90.000/0.000/0.000,R_Shoulder_jnt_042=-28.000/0.000/0.000;0.220,0.000,Head_jnt_06=-6.000/10.000/0.000,R_Elbow_jnt_043=55.000/0.000/0.000,R_Shoulder_jnt_042=-28.000/0.000/0.000;0.220,0.000,Head_jnt_06=-6.000/10.000/0.000,R_Elbow_jnt_043=90.000/0.000/0.000,R_Shoulder_jnt_042=-28.000/0.000/0.000;0.220,0.000,Head_jnt_06=-6.000/10.000/0.000,R_Elbow_jnt_043=55.000/0.000/0.000,R_Shoulder_jnt_042=-28.000/0.000/0.000"
+   ],
+   "warnings": []
+  },
+  {
+   "reply": "hmm [GESTURE: Flick Ears] ok",
+   "text": "hmm ok",
+   "actions": [
+    "animation|gesture:flick_ears|1.000|0.120,0.000,L_Ear_jnt_016=0.000/20.000/0.000,R_Ear_jnt_018=0.000/20.000/0.000;0.120,0.000,L_Ear_jnt_016=0.000/0.000/0.000,R_Ear_jnt_018=0.000/0.000/0.000;0.120,0.000,L_Ear_jnt_016=0.000/20.000/0.000,R_Ear_jnt_018=0.000/20.000/0.000"
+   ],
+   "warnings": []
+  },
+  {
+   "reply": "[MOVE: head nod=10 turn=-20 hold=2] looking",
+   "text": "looking",
+   "actions": [
+    "animation|move:Head_jnt_06|1.000|0.600,2.000,Head_jnt_06=0.000/20.000/-20.000"
+   ],
+   "warnings": []
+  },
+  {
+   "reply": "[MOVE: Left Ear x=15 y=0 z=0]",
+   "text": "",
+   "actions": [
+    "animation|move:L_Ear_jnt_016|1.000|0.600,1.000,L_Ear_jnt_016=15.000/0.000/0.000"
+   ],
+   "warnings": []
+  },
+  {
+   "reply": "[MOVE: head nod=999 turn=999]",
+   "text": "",
+   "actions": [
+    "animation|move:Head_jnt_06|1.000|0.600,1.000,Head_jnt_06=0.000/40.000/30.000"
+   ],
+   "warnings": [
+    "MOVE Head_jnt_06: clamped to limits"
+   ]
+  },
+  {
+   "reply": "[MOVE: tail y=20 hold=9] [MOVE: tailtip x=500]",
+   "text": "",
+   "actions": [
+    "animation|move:TailC_jnt_064|1.000|0.600,4.000,TailC_jnt_064=0.000/20.000/0.000",
+    "animation|move:TailE_jnt_066|1.000|0.600,1.000,TailE_jnt_066=40.000/0.000/0.000"
+   ],
+   "warnings": [
+    "MOVE TailE_jnt_066: clamped to limits"
+   ]
+  },
+  {
+   "reply": "[GAZE: right=15 up=5] [BLINK]",
+   "text": "",
+   "actions": [
+    "animation|gaze|1.000|0.250,1.500,L_Eye_jnt_09=-15.000/-15.000/0.000,R_Eye_jnt_013=-15.000/-15.000/0.000",
+    "animation|blink|1.000|0.100,0.050,L_LowerEyelid_jnt_011=-50.000/0.000/0.000,L_UpperEyelid_jnt_010=50.000/0.000/0.000,R_LowerEyelid_jnt_015=-50.000/0.000/0.000,R_UpperEyelid_jnt_014=50.000/0.000/0.000"
+   ],
+   "warnings": []
+  },
+  {
+   "reply": "[GAZE: right=100 up=-100 move=1 hold=0.5]",
+   "text": "",
+   "actions": [
+    "animation|gaze|1.000|1.000,0.500,L_Eye_jnt_09=35.000/-35.000/0.000,R_Eye_jnt_013=35.000/-35.000/0.000"
+   ],
+   "warnings": []
+  },
+  {
+   "reply": "[RESET] done",
+   "text": "done",
+   "actions": [
+    "reset|reset|1.000|"
+   ],
+   "warnings": []
+  },
+  {
+   "reply": "[GESTURE: backflip] [MOVE: elbow x=3] [MOVE: nose x=1] [MOVE: head sideways=3]",
+   "text": "",
+   "actions": [],
+   "warnings": [
+    "GESTURE: unknown gesture \"backflip\"",
+    "MOVE: unknown or uncontrollable joint \"elbow\"",
+    "MOVE: unknown or uncontrollable joint \"nose\"",
+    "MOVE Head_jnt_06: unknown axis \"sideways\"",
+    "MOVE Head_jnt_06: no usable axis values"
+   ]
+  },
+  {
+   "reply": "no tags here",
+   "text": "no tags here",
+   "actions": [],
+   "warnings": []
+  },
+  {
+   "reply": "[GESTURE: nod][GESTURE: shake][GESTURE: tilt][GESTURE: think][GESTURE: wave][GESTURE: wag_tail][BLINK][RESET]",
+   "text": "",
+   "actions": [
+    "animation|gesture:nod|1.000|0.220,0.000,Head_jnt_06=0.000/26.000/0.000,Neck_jnt_05=0.000/6.000/0.000;0.220,0.000,Head_jnt_06=0.000/6.000/0.000;0.220,0.000,Head_jnt_06=0.000/26.000/0.000,Neck_jnt_05=0.000/6.000/0.000;0.250,0.100,Head_jnt_06=0.000/10.000/0.000",
+    "animation|gesture:shake|1.000|0.200,0.000,Head_jnt_06=0.000/10.000/18.000;0.300,0.000,Head_jnt_06=0.000/10.000/-18.000;0.300,0.000,Head_jnt_06=0.000/10.000/14.000;0.250,0.000,Head_jnt_06=0.000/10.000/0.000",
+    "animation|gesture:tilt|1.000|0.400,1.200,Head_jnt_06=-16.000/10.000/0.000,Neck_jnt_05=-6.000/0.000/0.000",
+    "animation|gesture:think|1.000|0.500,1.600,Head_jnt_06=-10.000/0.000/8.000,L_Eye_jnt_09=-24.000/-12.000/0.000,R_Eye_jnt_013=-24.000/-12.000/0.000",
+    "animation|gesture:wave|1.000|0.500,0.000,Head_jnt_06=-6.000/10.000/0.000,R_Elbow_jnt_043=60.000/0.000/0.000,R_Shoulder_jnt_042=-28.000/0.000/0.000;0.220,0.000,Head_jnt_06=-6.000/10.000/0.000,R_Elbow_jnt_043=90.000/0.000/0.000,R_Shoulder_jnt_042=-28.000/0.000/0.000;0.220,0.000,Head_jnt_06=-6.000/10.000/0.000,R_Elbow_jnt_043=55.000/0.000/0.000,R_Shoulder_jnt_042=-28.000/0.000/0.000;0.220,0.000,Head_jnt_06=-6.000/10.000/0.000,R_Elbow_jnt_043=90.000/0.000/0.000,R_Shoulder_jnt_042=-28.000/0.000/0.000;0.220,0.000,Head_jnt_06=-6.000/10.000/0.000,R_Elbow_jnt_043=55.000/0.000/0.000,R_Shoulder_jnt_042=-28.000/0.000/0.000",
+    "animation|gesture:wag_tail|1.000|0.200,0.000,TailB_jnt_063=-90.000/25.000/0.000,TailC_jnt_064=0.000/25.000/0.000,TailD_jnt_065=0.000/20.000/0.000;0.300,0.000,TailB_jnt_063=-90.000/-25.000/0.000,TailC_jnt_064=0.000/-25.000/0.000,TailD_jnt_065=0.000/-20.000/0.000;0.300,0.000,TailB_jnt_063=-90.000/25.000/0.000,TailC_jnt_064=0.000/25.000/0.000,TailD_jnt_065=0.000/20.000/0.000;0.300,0.000,TailB_jnt_063=-90.000/-25.000/0.000,TailC_jnt_064=0.000/-25.000/0.000,TailD_jnt_065=0.000/-20.000/0.000"
+   ],
+   "warnings": [
+    "dropped BLINK: more than 6 actions in one reply",
+    "dropped RESET: more than 6 actions in one reply"
+   ]
+  },
+  {
+   "reply": "text   with   spaces [BLINK]  \nnext line [blink]",
+   "text": "text with spaces\nnext line",
+   "actions": [
+    "animation|blink|1.000|0.100,0.050,L_LowerEyelid_jnt_011=-50.000/0.000/0.000,L_UpperEyelid_jnt_010=50.000/0.000/0.000,R_LowerEyelid_jnt_015=-50.000/0.000/0.000,R_UpperEyelid_jnt_014=50.000/0.000/0.000",
+    "animation|blink|1.000|0.100,0.050,L_LowerEyelid_jnt_011=-50.000/0.000/0.000,L_UpperEyelid_jnt_010=50.000/0.000/0.000,R_LowerEyelid_jnt_015=-50.000/0.000/0.000,R_UpperEyelid_jnt_014=50.000/0.000/0.000"
+   ],
+   "warnings": []
+  },
+  {
+   "reply": "[MOVE: jaw y=100] [MOVE: leftshoulder x=-100 hold=1.5 move=0.2]",
+   "text": "",
+   "actions": [
+    "animation|move:Jaw_jnt_07|1.000|0.600,1.000,Jaw_jnt_07=0.000/20.000/0.000",
+    "animation|move:L_Shoulder_jnt_028|1.000|0.200,1.500,L_Shoulder_jnt_028=-90.000/0.000/0.000"
+   ],
+   "warnings": [
+    "MOVE Jaw_jnt_07: clamped to limits",
+    "MOVE L_Shoulder_jnt_028: clamped to limits"
+   ]
+  }
+ ],
+ "player": [
+  {
+   "name": "wave",
+   "reply": "[GESTURE: wave]",
+   "steps": [
+    "|",
+    "Head_jnt_06=0.000/10.000/0.000,R_Elbow_jnt_043=0.000/0.000/0.000,R_Shoulder_jnt_042=-72.000/0.000/0.000|",
+    "Head_jnt_06=0.000/10.000/0.000,R_Elbow_jnt_043=0.000/0.000/0.000,R_Shoulder_jnt_042=-72.000/0.000/0.000|",
+    "Head_jnt_06=-0.168/10.000/0.000,R_Elbow_jnt_043=1.680/0.000/0.000,R_Shoulder_jnt_042=-70.768/0.000/0.000|",
+    "Head_jnt_06=-1.296/10.000/0.000,R_Elbow_jnt_043=12.960/0.000/0.000,R_Shoulder_jnt_042=-62.496/0.000/0.000|",
+    "Head_jnt_06=-3.000/10.000/0.000,R_Elbow_jnt_043=30.000/0.000/0.000,R_Shoulder_jnt_042=-50.000/0.000/0.000|",
+    "Head_jnt_06=-4.704/10.000/0.000,R_Elbow_jnt_043=47.040/0.000/0.000,R_Shoulder_jnt_042=-37.504/0.000/0.000|",
+    "Head_jnt_06=-5.832/10.000/0.000,R_Elbow_jnt_043=58.320/0.000/0.000,R_Shoulder_jnt_042=-29.232/0.000/0.000|",
+    "Head_jnt_06=-6.000/10.000/0.000,R_Elbow_jnt_043=63.944/0.000/0.000,R_Shoulder_jnt_042=-28.000/0.000/0.000|",
+    "Head_jnt_06=-6.000/10.000/0.000,R_Elbow_jnt_043=82.821/0.000/0.000,R_Shoulder_jnt_042=-28.000/0.000/0.000|",
+    "Head_jnt_06=-6.000/10.000/0.000,R_Elbow_jnt_043=88.225/0.000/0.000,R_Shoulder_jnt_042=-28.000/0.000/0.000|",
+    "Head_jnt_06=-6.000/10.000/0.000,R_Elbow_jnt_043=67.780/0.000/0.000,R_Shoulder_jnt_042=-28.000/0.000/0.000|",
+    "Head_jnt_06=-6.000/10.000/0.000,R_Elbow_jnt_043=55.210/0.000/0.000,R_Shoulder_jnt_042=-28.000/0.000/0.000|",
+    "Head_jnt_06=-6.000/10.000/0.000,R_Elbow_jnt_043=72.500/0.000/0.000,R_Shoulder_jnt_042=-28.000/0.000/0.000|",
+    "Head_jnt_06=-6.000/10.000/0.000,R_Elbow_jnt_043=89.790/0.000/0.000,R_Shoulder_jnt_042=-28.000/0.000/0.000|",
+    "Head_jnt_06=-6.000/10.000/0.000,R_Elbow_jnt_043=77.220/0.000/0.000,R_Shoulder_jnt_042=-28.000/0.000/0.000|",
+    "Head_jnt_06=-6.000/10.000/0.000,R_Elbow_jnt_043=56.775/0.000/0.000,R_Shoulder_jnt_042=-28.000/0.000/0.000|",
+    "Head_jnt_06=-5.376/10.000/0.000,R_Elbow_jnt_043=49.280/0.000/0.000,R_Shoulder_jnt_042=-32.576/0.000/0.000|",
+    "Head_jnt_06=-3.129/10.000/0.000,R_Elbow_jnt_043=28.678/0.000/0.000,R_Shoulder_jnt_042=-49.057/0.000/0.000|",
+    "Head_jnt_06=-0.797/10.000/0.000,R_Elbow_jnt_043=7.307/0.000/0.000,R_Shoulder_jnt_042=-66.155/0.000/0.000|",
+    "Head_jnt_06=0.000/10.000/0.000,R_Elbow_jnt_043=0.000/0.000/0.000,R_Shoulder_jnt_042=-72.000/0.000/0.000|Head_jnt_06,R_Elbow_jnt_043,R_Shoulder_jnt_042",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|"
+   ]
+  },
+  {
+   "name": "two",
+   "reply": "[GESTURE: nod] [GESTURE: wave] [MOVE: head turn=20]",
+   "steps": [
+    "|",
+    "Head_jnt_06=0.000/10.000/0.000,Neck_jnt_05=0.000/0.000/0.000|",
+    "Head_jnt_06=0.000/10.000/0.000,Neck_jnt_05=0.000/0.000/0.000|",
+    "Head_jnt_06=0.000/12.104/0.000,Neck_jnt_05=0.000/0.789/0.000|",
+    "Head_jnt_06=0.000/22.171/0.000,Neck_jnt_05=0.000/4.564/0.000|",
+    "Head_jnt_06=0.000/24.986/0.000,Neck_jnt_05=0.000/5.696/0.000|",
+    "Head_jnt_06=0.000/13.303/0.000,Neck_jnt_05=0.000/2.191/0.000|",
+    "Head_jnt_06=0.000/6.120/0.000,Neck_jnt_05=0.000/0.036/0.000|",
+    "Head_jnt_06=0.000/16.000/0.000,Neck_jnt_05=0.000/3.000/0.000|",
+    "Head_jnt_06=0.000/25.880/0.000,Neck_jnt_05=0.000/5.964/0.000|",
+    "Head_jnt_06=0.000/21.272/0.000,Neck_jnt_05=0.000/4.227/0.000|",
+    "Head_jnt_06=0.000/12.322/0.000,Neck_jnt_05=0.000/0.871/0.000|",
+    "Head_jnt_06=0.000/10.000/0.000,Neck_jnt_05=0.000/0.000/0.000|",
+    "Head_jnt_06=0.000/10.000/0.000,Neck_jnt_05=0.000/0.000/0.000|",
+    "Head_jnt_06=0.000/10.000/0.000,Neck_jnt_05=0.000/0.000/0.000|",
+    "Head_jnt_06=0.000/10.000/0.000,Neck_jnt_05=0.000/0.000/0.000|",
+    "Head_jnt_06=0.000/10.000/0.000,Neck_jnt_05=0.000/0.000/0.000|",
+    "Head_jnt_06=0.000/10.000/0.000,Neck_jnt_05=0.000/0.000/0.000|Head_jnt_06,Neck_jnt_05",
+    "Head_jnt_06=0.000/10.000/0.000,R_Elbow_jnt_043=0.000/0.000/0.000,R_Shoulder_jnt_042=-72.000/0.000/0.000|",
+    "Head_jnt_06=0.000/10.000/0.000,R_Elbow_jnt_043=0.000/0.000/0.000,R_Shoulder_jnt_042=-72.000/0.000/0.000|",
+    "Head_jnt_06=-0.168/10.000/0.000,R_Elbow_jnt_043=1.680/0.000/0.000,R_Shoulder_jnt_042=-70.768/0.000/0.000|",
+    "Head_jnt_06=-1.296/10.000/0.000,R_Elbow_jnt_043=12.960/0.000/0.000,R_Shoulder_jnt_042=-62.496/0.000/0.000|",
+    "Head_jnt_06=-3.000/10.000/0.000,R_Elbow_jnt_043=30.000/0.000/0.000,R_Shoulder_jnt_042=-50.000/0.000/0.000|",
+    "Head_jnt_06=-4.704/10.000/0.000,R_Elbow_jnt_043=47.040/0.000/0.000,R_Shoulder_jnt_042=-37.504/0.000/0.000|",
+    "Head_jnt_06=-5.832/10.000/0.000,R_Elbow_jnt_043=58.320/0.000/0.000,R_Shoulder_jnt_042=-29.232/0.000/0.000|",
+    "Head_jnt_06=-6.000/10.000/0.000,R_Elbow_jnt_043=63.944/0.000/0.000,R_Shoulder_jnt_042=-28.000/0.000/0.000|",
+    "Head_jnt_06=-6.000/10.000/0.000,R_Elbow_jnt_043=82.821/0.000/0.000,R_Shoulder_jnt_042=-28.000/0.000/0.000|",
+    "Head_jnt_06=-6.000/10.000/0.000,R_Elbow_jnt_043=88.225/0.000/0.000,R_Shoulder_jnt_042=-28.000/0.000/0.000|",
+    "Head_jnt_06=-6.000/10.000/0.000,R_Elbow_jnt_043=67.780/0.000/0.000,R_Shoulder_jnt_042=-28.000/0.000/0.000|",
+    "Head_jnt_06=-6.000/10.000/0.000,R_Elbow_jnt_043=55.210/0.000/0.000,R_Shoulder_jnt_042=-28.000/0.000/0.000|",
+    "Head_jnt_06=-6.000/10.000/0.000,R_Elbow_jnt_043=72.500/0.000/0.000,R_Shoulder_jnt_042=-28.000/0.000/0.000|",
+    "Head_jnt_06=-6.000/10.000/0.000,R_Elbow_jnt_043=89.790/0.000/0.000,R_Shoulder_jnt_042=-28.000/0.000/0.000|",
+    "Head_jnt_06=-6.000/10.000/0.000,R_Elbow_jnt_043=77.220/0.000/0.000,R_Shoulder_jnt_042=-28.000/0.000/0.000|",
+    "Head_jnt_06=-6.000/10.000/0.000,R_Elbow_jnt_043=56.775/0.000/0.000,R_Shoulder_jnt_042=-28.000/0.000/0.000|",
+    "Head_jnt_06=-5.376/10.000/0.000,R_Elbow_jnt_043=49.280/0.000/0.000,R_Shoulder_jnt_042=-32.576/0.000/0.000|",
+    "Head_jnt_06=-3.129/10.000/0.000,R_Elbow_jnt_043=28.678/0.000/0.000,R_Shoulder_jnt_042=-49.057/0.000/0.000|",
+    "Head_jnt_06=-0.797/10.000/0.000,R_Elbow_jnt_043=7.307/0.000/0.000,R_Shoulder_jnt_042=-66.155/0.000/0.000|",
+    "Head_jnt_06=0.000/10.000/0.000,R_Elbow_jnt_043=0.000/0.000/0.000,R_Shoulder_jnt_042=-72.000/0.000/0.000|Head_jnt_06,R_Elbow_jnt_043,R_Shoulder_jnt_042",
+    "Head_jnt_06=0.000/10.000/0.000|",
+    "Head_jnt_06=0.000/10.000/0.000|",
+    "Head_jnt_06=0.000/10.000/0.394|",
+    "Head_jnt_06=0.000/10.000/3.125|",
+    "Head_jnt_06=0.000/10.000/7.523|",
+    "Head_jnt_06=0.000/10.000/12.477|",
+    "Head_jnt_06=0.000/10.000/16.875|",
+    "Head_jnt_06=0.000/10.000/19.606|",
+    "Head_jnt_06=0.000/10.000/20.000|",
+    "Head_jnt_06=0.000/10.000/20.000|",
+    "Head_jnt_06=0.000/10.000/20.000|",
+    "Head_jnt_06=0.000/10.000/20.000|",
+    "Head_jnt_06=0.000/10.000/20.000|",
+    "Head_jnt_06=0.000/10.000/20.000|",
+    "Head_jnt_06=0.000/10.000/20.000|",
+    "Head_jnt_06=0.000/10.000/20.000|",
+    "Head_jnt_06=0.000/10.000/20.000|",
+    "Head_jnt_06=0.000/10.000/20.000|",
+    "Head_jnt_06=0.000/10.000/18.892|",
+    "Head_jnt_06=0.000/10.000/12.128|",
+    "Head_jnt_06=0.000/10.000/3.965|",
+    "Head_jnt_06=0.000/10.000/0.000|Head_jnt_06",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|",
+    "|"
+   ]
+  }
+ ]
+}

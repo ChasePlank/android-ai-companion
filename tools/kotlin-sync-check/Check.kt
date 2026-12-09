@@ -44,5 +44,7 @@ fun main(args: Array<String>) {
     desk.m["history/2026-12.jsonl"] = "{\"id\":\"d1\",\"ts\":5}\n"; phone.m["history/2026-12.jsonl"] = "{\"id\":\"p1\",\"ts\":4}\n"
     AgentSyncCore.syncAll(phone, pb, remote, "phone", parse); AgentSyncCore.syncAll(desk, db, remote, "desk", parse); AgentSyncCore.syncAll(phone, pb, remote, "phone", parse)
     n++; if (phone.m != desk.m || !phone.m["memory.md"]!!.contains("phone note") || !phone.m["memory.md"]!!.contains("desk note") || phone.m["history/2026-12.jsonl"] != "{\"id\":\"p1\",\"ts\":4}\n{\"id\":\"d1\",\"ts\":5}\n") { bad++; println("FAIL converge $phone.m ${desk.m}") }
-    println("$n checks, $bad failed"); if (bad > 0) kotlin.system.exitProcess(1)
+    println("$n checks, $bad failed")
+    val c = if (args.size > 1) controlMain(args[1]) else 0
+    if (bad + c > 0) kotlin.system.exitProcess(1)
 }
