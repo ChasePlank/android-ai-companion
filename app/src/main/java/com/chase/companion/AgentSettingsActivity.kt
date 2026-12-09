@@ -42,6 +42,23 @@ class AgentSettingsActivity : Activity() {
         }
         fun button(t: String, a: () -> Unit) = p.addView(Button(this).apply { text = t; setOnClickListener { a() } })
 
+        h("GitHub sign-in")
+        val authStatus = TextView(this); p.addView(authStatus)
+        val authBtn = Button(this); p.addView(authBtn)
+        fun paintAuth(msg: String? = null) { authStatus.text = msg ?: if (OwnerAuth.signedIn(this)) "Signed in as ${OwnerAuth.login(this)}${if (OwnerAuth.isOwner(this)) " (owner)" else ""}." else if (OwnerAuth.configured()) "Not signed in. Roxanne's memory and your repos stay locked." else "Not signed in. This build has no GitHub sign-in set up yet."
+            authBtn.text = if (OwnerAuth.signedIn(this)) "Sign out" else "Sign in with GitHub"; authBtn.isEnabled = OwnerAuth.signedIn(this) || OwnerAuth.configured() }
+        authBtn.setOnClickListener {
+            if (OwnerAuth.signedIn(this)) { OwnerAuth.signOut(this); paintAuth(); return@setOnClickListener }
+            authBtn.isEnabled = false; authStatus.text = "Contacting GitHub…"
+            Thread { try {
+                val d = OwnerAuth.start()
+                runOnUiThread { authStatus.text = "Enter code ${d.userCode} at ${d.uri}"; (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("GitHub code", d.userCode)); startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(d.uri))) }
+                OwnerAuth.await(this, d); runOnUiThread { paintAuth() }
+            } catch (e: Exception) { runOnUiThread { paintAuth(e.message ?: "Sign-in failed"); authBtn.isEnabled = true } } }.start()
+        }
+        note("Signing in links your agents, memory and repos to your own GitHub account. Roxanne's original files only unlock for the owner. The code is copied for you.")
+        paintAuth()
+
         h("Roxy on your phone")
         button("Talk to Roxy now") { startActivity(Intent(this, SummonActivity::class.java)) }
 

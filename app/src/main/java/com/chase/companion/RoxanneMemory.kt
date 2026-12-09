@@ -17,10 +17,12 @@ internal object RoxanneMemory {
     fun isRoxanne(name: String) = name == "Roxanne" || name == "Roxy"
     private fun file(c: Context) = File(c.filesDir, "letta/memory.md")
     private fun dirty(c: Context) = File(c.filesDir, "letta/memory.dirty")
-    private fun token(c: Context): String? = try { c.assets.open("characters/letta/sync_token.txt").bufferedReader().use { it.readText() }.trim().ifEmpty { null } } catch (e: Exception) { null }
+    /** Roxanne's private repo is only reachable with the owner's GitHub sign-in. No token is bundled in the app. */
+    private fun token(c: Context): String? = OwnerAuth.ownerToken(c)
 
     /** Startup: after a total reset the local file is gone, so restore it from GitHub. Retries any unsent change. */
     fun startup(c: Context) { val app = c.applicationContext; io.execute { try {
+        OwnerAuth.refresh(app)
         val f = file(app); f.parentFile?.mkdirs()
         if (!f.isFile) { remote(app)?.let { f.writeText(it.first) } }
         else if (dirty(app).isFile) push(app)
@@ -29,6 +31,7 @@ internal object RoxanneMemory {
     /** Extracts model-written tags, saves them, and returns the reply without the tags. */
     fun process(c: Context, name: String, reply: String): String {
         if (!isRoxanne(name)) return reply
+        if (!OwnerAuth.isOwner(c)) return reply.replace(tag, "").replace(Regex("[ \\t]+\\n"), "\n").trim().ifEmpty { reply.trim() } // only the owner's Roxanne keeps memory
         val notes = tag.findAll(reply).map { it.groupValues[1].trim().replace(Regex("\\s+"), " ") }.distinct().take(3).toList()
         val clean = reply.replace(tag, "").replace(Regex("[ \\t]+\\n"), "\n").trim()
         if (notes.isNotEmpty()) { val app = c.applicationContext; io.execute { try {

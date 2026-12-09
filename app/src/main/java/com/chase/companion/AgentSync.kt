@@ -28,9 +28,9 @@ internal object AgentSync {
     private val slug = Regex("^[A-Za-z0-9_-][A-Za-z0-9._-]{0,60}$")
 
     fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    fun repo(c: Context) = prefs(c).getString("repo", "ChasePlank/roxanne-memory")!!
-    fun token(c: Context): String? = prefs(c).getString("token", null)?.trim()?.ifEmpty { null }
-        ?: try { c.assets.open("characters/letta/sync_token.txt").bufferedReader().use { it.readText() }.trim().ifEmpty { null } } catch (e: Exception) { null }
+    fun repo(c: Context) = prefs(c).getString("repo", null) ?: (if (OwnerAuth.isOwner(c)) "ChasePlank/roxanne-memory" else OwnerAuth.login(c)?.let { "$it/companion-memory" } ?: "")
+    /** A token typed in Settings wins; otherwise the GitHub sign-in (each account syncs to its own repo). */
+    fun token(c: Context): String? = prefs(c).getString("token", null)?.trim()?.ifEmpty { null } ?: OwnerAuth.token(c)
     fun enabled(c: Context) = prefs(c).getBoolean("enabled", token(c) != null)
     /** null = built-in Roxanne, otherwise the slug of an imported agent. */
     fun activeAgent(c: Context): String? = prefs(c).getString("agent", null)?.takeIf { slug.matches(it) }
