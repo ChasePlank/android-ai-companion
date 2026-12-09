@@ -29,7 +29,7 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
   const voice = createVoice({ getSettings: () => store.settings(), fetchImpl });
   const tools = createTools({ store, approvals, fetchImpl });
   const auth = createAuth({ store, fetchImpl });
-  const ownerOnly = (res) => { if (store.locked) { json(res, 403, { error: 'Sign in as the owner (GitHub) to use this.' }); return true; } return false; };
+  const ownerOnly = (res) => { if (store.guest) { json(res, 403, { error: 'Sign in with GitHub to use this.' }); return true; } return false; };
   const MAX_TOOL_STEPS = 8;
   const MAX_MODEL_BYTES = 250 * 1024 * 1024, SAFE_MODEL = /^[A-Za-z0-9][A-Za-z0-9._ -]{0,80}\.glb$/i;
   const userModelPath = (n) => path.join(store.modelsDir(), n);

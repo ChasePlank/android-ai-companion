@@ -125,12 +125,12 @@ async function refreshAgents(active) {
 }
 let authTimer = null;
 function paintAuth(a) {
-  $('authIn').hidden = a.owner; $('authOut').hidden = !a.owner;
-  $('authState').textContent = a.owner ? `Signed in as ${a.login}. Private features are unlocked.` : a.pending ? `Enter code ${a.pending.userCode} at ${a.pending.verificationUri}` : (a.error ?? (a.configured ? 'Locked. Sign in to use Letta agents, Roxanne’s memory and repo access.' : 'Locked. This build has no GitHub sign-in set up yet.'));
+  $('authIn').hidden = a.signedIn; $('authOut').hidden = !a.signedIn;
+  $('authState').textContent = a.signedIn ? `Signed in as ${a.login}${a.owner ? ' (owner)' : ''}. Your agents, memory and repos are those of this GitHub account.` : a.pending ? `Enter code ${a.pending.userCode} at ${a.pending.verificationUri}` : (a.error ?? (a.configured ? 'Not signed in. Sign in with GitHub to use Letta agents, memory and repo tools.' : 'Not signed in. This build has no GitHub sign-in set up yet.'));
   $('authIn').disabled = !a.configured;
 }
 async function refreshAuth() { const a = await api('/api/auth'); paintAuth(a); return a; }
-async function afterAuthChange() { status = { ...status, ...(await api('/api/status')) }; await refreshAgents(); }
+async function afterAuthChange() { status = { ...status, ...(await api('/api/status')) }; await refreshAgents(); await refreshModels(); }
 $('authIn').onclick = async () => {
   try {
     const s = await api('/api/auth/start', {}); window.open(s.verificationUri, '_blank');

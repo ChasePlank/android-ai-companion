@@ -1,4 +1,5 @@
-// Owner sign-in with GitHub Device Flow. Only the account named in OWNER_LOGIN unlocks private features.
+// GitHub sign-in (Device Flow). Anyone can sign in and works inside their own account and their own data folder;
+// only the account named in OWNER_LOGIN gets Roxanne's private files, the original agents and the owner's repos.
 // The GitHub token is kept in the app's data folder (auth.json) and is never sent to the page.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -7,13 +8,13 @@ import { OWNER_LOGIN, CLIENT_ID, SCOPES } from '../shared/owner.js';
 const J = { Accept: 'application/json', 'Content-Type': 'application/json', 'User-Agent': 'roxanne-companion' };
 
 export function createAuth({ store, fetchImpl = fetch, env = process.env, owner = OWNER_LOGIN }) {
-  const file = path.join(store.dir, 'auth.json');
+  const file = path.join(store.root, 'auth.json');
   const clientId = () => (env.COMPANION_GH_CLIENT_ID || CLIENT_ID || '').trim();
-  const st = { login: null, token: null, pending: null, error: null };
+  const st = { login: null, token: null, owner: false, pending: null, error: null };
 
   const save = (o) => { fs.writeFileSync(file, JSON.stringify(o), { mode: 0o600 }); };
-  const apply = (login, token) => { st.login = login; st.token = token; store.setOwner(token); };
-  const clear = () => { st.login = null; st.token = null; fs.rmSync(file, { force: true }); store.setOwner(null); };
+  const apply = (login, token) => { st.login = login; st.token = token; st.owner = isOwnerLogin(login); store.setSession({ login, token, owner: st.owner }); };
+  const clear = () => { st.login = null; st.token = null; st.owner = false; fs.rmSync(file, { force: true }); store.setSession(null); };
   const who = async (token) => {
     const r = await fetchImpl('https://api.github.com/user', { headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'roxanne-companion' } });
     if (r.status === 401 || r.status === 403) return { invalid: true };
@@ -23,17 +24,17 @@ export function createAuth({ store, fetchImpl = fetch, env = process.env, owner 
   const isOwnerLogin = (l) => l.toLowerCase() === owner.toLowerCase();
 
   return {
-    isOwner: () => !!st.token,
-    status: () => ({ owner: !!st.token, login: st.login, ownerLogin: owner, configured: !!clientId(), pending: st.pending ? { userCode: st.pending.userCode, verificationUri: st.pending.uri } : null, error: st.error }),
+    isOwner: () => st.owner,
+    status: () => ({ signedIn: !!st.token, owner: st.owner, login: st.login, ownerLogin: owner, configured: !!clientId(), pending: st.pending ? { userCode: st.pending.userCode, verificationUri: st.pending.uri } : null, error: st.error }),
     /** Startup: re-check a saved sign-in. Offline keeps it; a revoked token or a different account locks it. */
     async restore() {
       let saved; try { saved = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return; }
       if (!saved?.token) return;
       try {
         const w = await who(saved.token);
-        if (w.invalid || !isOwnerLogin(w.login)) return clear();
+        if (w.invalid) return clear();
         apply(w.login, saved.token);
-      } catch { if (saved.login && isOwnerLogin(saved.login)) apply(saved.login, saved.token); }
+      } catch { if (saved.login) apply(saved.login, saved.token); }
     },
     async start() {
       if (!clientId()) throw Object.assign(new Error('Sign-in is not set up in this build (no GitHub OAuth Client ID).'), { code: 400 });
@@ -55,10 +56,10 @@ export function createAuth({ store, fetchImpl = fetch, env = process.env, owner 
       if (!j.access_token) { st.pending = null; throw new Error(j.error_description || j.error || 'Sign-in failed'); }
       st.pending = null;
       const w = await who(j.access_token);
-      if (w.invalid || !isOwnerLogin(w.login)) { st.error = `Signed in as ${w.login ?? 'unknown'}, which is not the owner of this app.`; return { state: 'not-owner', login: w.login }; }
+      if (w.invalid || !w.login) throw new Error('GitHub did not accept the new sign-in');
       save({ login: w.login, token: j.access_token }); apply(w.login, j.access_token); st.error = null;
       store.startup(); // restore Roxanne's files from the private repo now that the owner is verified
-      return { state: 'ok', login: w.login };
+      return { state: 'ok', login: w.login, owner: st.owner };
     },
     logout() { st.pending = null; clear(); },
   };

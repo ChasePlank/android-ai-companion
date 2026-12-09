@@ -26,18 +26,29 @@ const merge = (base, over) => {
 export class Store {
   /** assetsDir holds bundled letta/persona.md, memory.md, sync_token.txt (gitignored, filled by tools/fetch_roxanne_files.py). */
   constructor({ dataDir = defaultDataDir(), assetsDir, fetchImpl = fetch, env = process.env, lockToOwner = false } = {}) {
-    this.lockToOwner = lockToOwner; this.ownerToken = null;
-    this.dir = dataDir; this.assets = assetsDir; this.fetch = fetchImpl; this.env = env;
+    this.lockToOwner = lockToOwner; this.session = null; // { login, token, owner }
+    this.root = dataDir; this.dir = dataDir; this.assets = assetsDir; this.fetch = fetchImpl; this.env = env;
     fs.mkdirSync(path.join(this.dir, 'letta'), { recursive: true });
+    this.useProfile();
     this.chain = Promise.resolve();
   }
   /** Called by the sign-in module. While locked and not signed in as the owner, private data is invisible and unwritable. */
-  setOwner(token) { this.ownerToken = token || null; }
-  get locked() { return this.lockToOwner && !this.ownerToken; }
+  // Each GitHub account gets its own data folder, so one person's agents, memory, history and keys are never visible to another.
+  // The owner uses the original folder (existing data stays put); other accounts use users/<login>; signed-out use guest.
+  setSession(session) { this.session = session ? { login: session.login, token: session.token, owner: !!session.owner } : null; this.useProfile(); }
+  useProfile() {
+    const s = this.session;
+    this.dir = !this.lockToOwner || s?.owner ? this.root : path.join(this.root, s ? path.join('users', s.login.toLowerCase().replace(/[^a-z0-9-]/g, '_')) : 'guest');
+    fs.mkdirSync(path.join(this.dir, 'letta'), { recursive: true });
+  }
+  get guest() { return this.lockToOwner && !this.session; }
+  /** True when Roxanne's private files and her memory repo are off limits (anyone but the owner). */
+  get notOwner() { return this.lockToOwner && !this.session?.owner; }
+  get sessionToken() { return this.session?.token ?? null; }
   #p(...a) { return path.join(this.dir, ...a); }
   modelsDir() { const d = this.#p('models'); fs.mkdirSync(d, { recursive: true }); return d; }
   userModels() { return fs.readdirSync(this.modelsDir()).filter((f) => /\.glb$/i.test(f)).sort(); }
-  #asset(name) { if (this.locked) return null; try { return fs.readFileSync(path.join(this.assets, name), 'utf8'); } catch { return null; } }
+  #asset(name) { if (this.notOwner) return null; try { return fs.readFileSync(path.join(this.assets, name), 'utf8'); } catch { return null; } }
 
   #rawSettings() {
     let saved = {};
@@ -46,19 +57,19 @@ export class Store {
   }
   settings() {
     const s = this.#rawSettings();
-    if (this.locked) { // not the owner: no Letta, no repo/code tools, no memory sync, no saved agents
+    if (this.guest) { // not signed in: no Letta, no repo/code tools, no memory sync, no saved agents
       return { ...s, provider: 'openai', activeAgent: '', memoryToken: '', letta: { ...s.letta, apiKey: '', agentId: '' }, tools: { ...s.tools, enabled: false, roots: [], githubToken: '', commands: false }, sync: { ...s.sync, enabled: false } };
     }
-    if (this.lockToOwner && this.ownerToken && !s.tools.githubToken) s.tools = { ...s.tools, githubToken: this.ownerToken };
+    if (this.sessionToken && !s.tools.githubToken) s.tools = { ...s.tools, githubToken: this.sessionToken };
     return s;
   }
   saveSettings(patch) {
     const allowed = ['provider', 'openai', 'letta', 'memoryToken', 'speech', 'activeAgent', 'tools', 'sync', 'voice', 'activeModel'];
     const ownerOnly = ['letta', 'memoryToken', 'activeAgent', 'tools', 'sync'];
-    const clean = Object.fromEntries(Object.entries(patch ?? {}).filter(([k]) => allowed.includes(k) && !(this.locked && ownerOnly.includes(k))));
-    if (this.locked && clean.provider === 'letta') delete clean.provider;
+    const clean = Object.fromEntries(Object.entries(patch ?? {}).filter(([k]) => allowed.includes(k) && !(this.guest && ownerOnly.includes(k))));
+    if (this.guest && clean.provider === 'letta') delete clean.provider;
     if (clean.provider && !['openai', 'letta'].includes(clean.provider)) throw new Error('Unknown provider');
-    if (clean.tools?.githubToken && clean.tools.githubToken === this.ownerToken) delete clean.tools.githubToken; // never persist the sign-in token as a setting
+    if (clean.tools?.githubToken && clean.tools.githubToken === this.sessionToken) delete clean.tools.githubToken; // never persist the sign-in token as a setting
     const next = merge(this.#rawSettings(), clean);
     fs.writeFileSync(this.#p('settings.json'), JSON.stringify(next, null, 2));
     return next;
@@ -89,12 +100,10 @@ export class Store {
   }
 
   persona() {
-    if (this.locked) return null;
     if (this.active()) return this.readBlock('persona');
     try { return fs.readFileSync(this.#p('letta/persona.md'), 'utf8'); } catch { return this.#asset('persona.md'); }
   }
   memory() {
-    if (this.locked) return null;
     if (this.active()) {
       const labels = this.blocks().filter((l) => l !== 'persona').sort((a, b) => (a === 'human' ? -1 : b === 'human' ? 1 : a.localeCompare(b)));
       return labels.map((l) => (l === 'human' ? this.readBlock(l) : `## ${l}\n${this.readBlock(l)}`)).join('\n\n') || null;
@@ -104,7 +113,7 @@ export class Store {
   hasPersona() { return !!this.persona(); }
 
   // ---- cross-device sync layout + persisted chat history (see agent-sync.js) ----
-  syncToken() { return this.#token(); }
+  syncToken() { return this.notOwner ? (this.sessionToken ?? null) : this.#token(); }
   agentLayout() { const a = this.active(); return a ? { root: path.join(this.agentsDir(), a), key: a, imported: true } : { root: this.#p('letta'), key: 'roxanne', imported: false }; }
   appendHistory(role, content) {
     const { root } = this.agentLayout(); const ts = Date.now(); const d = new Date(ts);
@@ -120,7 +129,7 @@ export class Store {
     return rows.slice(-n);
   }
 
-  #token() { if (this.locked) return null; return (this.env.ROXANNE_MEMORY_TOKEN || this.settings().memoryToken || this.#asset('sync_token.txt') || this.ownerToken || '').trim() || null; }
+  #token() { if (this.notOwner) return null; return (this.env.ROXANNE_MEMORY_TOKEN || this.settings().memoryToken || this.#asset('sync_token.txt') || this.sessionToken || '').trim() || null; }
   async #remote(p = REMOTE_PATH) {
     const t = this.#token(); if (!t) return null;
     const res = await this.fetch(`https://api.github.com/repos/${REPO}/contents/${p}`, { headers: { Authorization: `Bearer ${t}`, Accept: 'application/vnd.github+json' }, redirect: 'error' });
@@ -140,7 +149,7 @@ export class Store {
   /** Startup: restore a missing local memory from GitHub; retry any unsent change. Never throws. */
   async startup() {
     try {
-      if (this.locked) return;
+      if (this.notOwner) return;
       if (!fs.existsSync(this.#p('letta/persona.md')) && !this.#asset('persona.md')) {
         for (const p of ['persona.md', '.github/workflows/persona.md']) { const r = await this.#remote(p); if (r) { fs.writeFileSync(this.#p('letta/persona.md'), r.text); break; } }
       }
@@ -153,7 +162,7 @@ export class Store {
 
   /** Appends model-written notes. Serialised so concurrent replies cannot interleave. Returns the notes actually added. */
   addNotes(notes) {
-    if (this.locked) return Promise.resolve([]);
+    if (this.guest) return Promise.resolve([]);
     const job = this.chain.then(async () => {
       if (this.active()) { // imported agents keep memory in their own human block; never synced to the Roxanne repo
         const { text, added } = mergeNotes(this.readBlock('human') ?? '', notes);
