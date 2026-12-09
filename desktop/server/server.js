@@ -117,7 +117,7 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
         if (url.pathname === '/api/auth/start' && req.method === 'POST') return json(res, 200, await auth.start());
         if (url.pathname === '/api/auth/poll' && req.method === 'POST') { const r = await auth.poll(); if (r.state === 'ok') state.history = store.recentHistory(); return json(res, 200, { ...r, ...auth.status() }); }
         if (url.pathname === '/api/auth/logout' && req.method === 'POST') { auth.logout(); state.history = []; state.lettaPrimed = false; return json(res, 200, auth.status()); }
-        if (url.pathname === '/api/status' && req.method === 'GET') { const s = store.settings(); return json(res, 200, { persona: store.hasPersona(), provider: s.provider, speech: s.speech, voice: !!s.voice?.enabled, model: activeModel(), rig: { rest: rig.rest, face: rig.face, file: rig.file } }); }
+        if (url.pathname === '/api/status' && req.method === 'GET') { const s = store.settings(); return json(res, 200, { owner: !store.notOwner, persona: store.hasPersona(), provider: s.provider, speech: s.speech, voice: !!s.voice?.enabled, model: activeModel(), rig: { rest: rig.rest, face: rig.face, file: rig.file } }); }
         if (url.pathname === '/api/settings' && req.method === 'GET') return json(res, 200, publicSettings(store.settings()));
         if (url.pathname === '/api/settings' && req.method === 'POST') {
           const patch = await body(req);

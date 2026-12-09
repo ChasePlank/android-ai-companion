@@ -98,8 +98,8 @@ async function useModel(file) {
 async function boot() {
   status = await api('/api/status');
   viewer = new RoxanneViewer($('view'), ROXANNE_RIG);
-  $('banner').hidden = status.persona;
-  if (!status.persona) $('banner').textContent = 'Roxanne’s Letta persona files are not bundled in this build, so a generic Roxanne prompt is in use. Run tools/fetch_roxanne_files.py desktop/assets/letta with ROXANNE_MEMORY_TOKEN set.';
+  $('banner').hidden = status.persona || !status.owner;
+  if (!status.persona) $('banner').textContent = 'Roxanne’s persona and memory have not been loaded yet, so a generic prompt is in use. Sign in with GitHub, or import her Letta agent in Settings.';
   await showModel(status.model?.file ?? ROXANNE_RIG.file);
   window.__companion = { viewer, send };
 }
