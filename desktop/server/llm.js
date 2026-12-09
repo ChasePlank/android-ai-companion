@@ -15,8 +15,41 @@ async function readJson(res, what) {
 
 const stripThink = (t) => String(t ?? '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
 
+/** Ollama's OpenAI-compatible /v1 endpoint ignores num_ctx, so it silently keeps its small default window and
+ *  drops the start of the prompt (the persona). Talking to Ollama's native /api/chat lets us set num_ctx. */
+export function isOllama(o) {
+  if (o.ollama === true || o.ollama === 'true') return true;
+  if (o.ollama === false || o.ollama === 'false') return false;
+  return /:11434(\/|$)/.test(String(o.baseUrl));
+}
+export function numCtxOf(settings) { const n = Math.floor(Number(settings.openai.numCtx)); return n >= 512 ? n : 0; }
+
+function toOllamaMessages(messages) {
+  return messages.map((m) => {
+    if (m.role === 'assistant' && m.tool_calls?.length) return { role: 'assistant', content: m.content ?? '', tool_calls: m.tool_calls.map((tc) => { let args = {}; try { args = JSON.parse(tc.function?.arguments || '{}'); } catch { /* bad JSON */ } return { function: { name: tc.function?.name, arguments: args } }; }) };
+    return m;
+  });
+}
+
+export async function completeOllama({ settings, messages, tools, signal, fetchImpl = fetch }) {
+  const o = settings.openai;
+  const base = o.baseUrl.replace(/\/+$/, '').replace(/\/v1$/, '');
+  const options = { temperature: 0.7, num_predict: Number(o.maxTokens) || 400 };
+  const ctx = numCtxOf(settings); if (ctx) options.num_ctx = ctx;
+  const res = await fetchImpl(`${base}/api/chat`, {
+    method: 'POST', signal, headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: o.model, messages: toOllamaMessages(messages), stream: false, think: false, options, ...(tools?.length ? { tools } : {}) }),
+  });
+  const j = await readJson(res, 'Ollama');
+  const m = j?.message;
+  if (!m) throw new Error('Ollama returned no message');
+  const tool_calls = (m.tool_calls ?? []).map((tc, i) => ({ id: tc.id || `call_${i}`, type: 'function', function: { name: tc.function?.name, arguments: typeof tc.function?.arguments === 'string' ? tc.function.arguments : JSON.stringify(tc.function?.arguments ?? {}) } }));
+  return { content: m.content ?? '', ...(tool_calls.length ? { tool_calls } : {}) };
+}
+
 /** One chat-completions call. Returns the raw assistant message ({ content, tool_calls? }). */
 export async function completeOpenAI({ settings, messages, tools, signal, fetchImpl = fetch }) {
+  if (isOllama(settings.openai)) return completeOllama({ settings, messages, tools, signal, fetchImpl });
   const base = settings.openai.baseUrl.replace(/\/+$/, '');
   const res = await fetchImpl(`${base}/chat/completions`, {
     method: 'POST', signal,
@@ -61,7 +94,7 @@ export async function chatLetta({ settings, user, preamble, signal, fetchImpl = 
 export { stripThink };
 export const DEFAULT_SETTINGS = {
   provider: 'openai',
-  openai: { baseUrl: 'http://127.0.0.1:12434/v1', model: 'qwen2.5-0.5b-instruct-q4_k_m', apiKey: '', maxTokens: 400 },
+  openai: { baseUrl: 'http://127.0.0.1:11434/v1', model: 'qwen3:9b', apiKey: '', maxTokens: 400, numCtx: 32768, ollama: 'auto' },
   letta: { baseUrl: 'https://api.letta.com', apiKey: '', agentId: '' },
   memoryToken: '',
   speech: true,

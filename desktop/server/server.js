@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Store } from './store.js';
-import { chatOpenAI, chatLetta, completeOpenAI, stripThink } from './llm.js';
+import { chatOpenAI, chatLetta, completeOpenAI, stripThink, numCtxOf } from './llm.js';
 import { createTools, ApprovalQueue } from './tools.js';
 import { LettaClient, exportAll } from './letta-export.js';
 import { runSync } from './agent-sync.js';
@@ -56,9 +56,10 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
       raw = await llm.chatLetta({ settings, user, signal: ac.signal, preamble: state.lettaPrimed ? '' : `[Desktop companion note — you now have a 3D body in a desktop window.]\n${controlHelp}` });
       state.lettaPrimed = true;
     } else {
-      const system = buildSystemPrompt({ persona: store.persona(), memory: store.memory(), controlHelp });
+      const system = buildSystemPrompt({ persona: store.persona(), memory: store.memory(), controlHelp, numCtx: numCtxOf(settings) });
+      const ctxN = numCtxOf(settings), historyChars = ctxN ? Math.max(MAX_HISTORY_CHARS, Math.floor(ctxN * 3.3 * 0.3)) : MAX_HISTORY_CHARS;
       const recent = []; let budget = 0;
-      for (let i = state.history.length - 1; i >= 0 && recent.length < MAX_HISTORY_PAIRS * 2; i--) { budget += state.history[i].content.length; if (budget > MAX_HISTORY_CHARS) break; recent.unshift(state.history[i]); }
+      for (let i = state.history.length - 1; i >= 0 && recent.length < MAX_HISTORY_PAIRS * 2; i--) { budget += state.history[i].content.length; if (budget > historyChars) break; recent.unshift(state.history[i]); }
       if (!toolDefs.length) raw = await llm.chatOpenAI({ settings, system, history: recent, user, signal: ac.signal });
       else {
         const messages = [{ role: 'system', content: system }, ...recent, { role: 'user', content: user }];

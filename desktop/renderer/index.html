@@ -18,7 +18,7 @@
   <label>Agent <select name="activeAgent" id="agentSel"><option value="">Roxanne (built-in)</option></select></label>
   <label>Brain <select name="provider"><option value="openai">Local / OpenAI-compatible model</option><option value="letta">Letta agent</option></select></label>
   <fieldset data-for="openai"><legend>Model server</legend>
-    <label>Base URL <input name="openai.baseUrl"></label><label>Model <input name="openai.model"></label><label>API key (optional) <input name="openai.apiKey" type="password"></label></fieldset>
+    <label>Base URL <input name="openai.baseUrl"></label><label>Model <input name="openai.model"></label><label>Context window (tokens) <input name="openai.numCtx" type="number" min="512" step="512"></label><label>API key (optional) <input name="openai.apiKey" type="password"></label></fieldset>
   <fieldset data-for="letta"><legend>Letta</legend>
     <label>Server URL <input name="letta.baseUrl"></label><label>Agent ID <input name="letta.agentId"></label><label>API key <input name="letta.apiKey" type="password"></label></fieldset>
   <fieldset><legend>Import agents from Letta</legend>

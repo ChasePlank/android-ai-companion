@@ -25,9 +25,21 @@ export const FALLBACK_PERSONA = 'You are Roxanne Wolf (Roxy): proud, competitive
 export const MEMORY_RULE = 'To keep a lasting fact about the user or your shared history, end your reply with [REMEMBER: one short note]. Use it rarely, only for things worth remembering. Never mention this tag.';
 
 /** controlHelp comes from control.js describeControls(); pass '' to disable body control text. */
-export function buildSystemPrompt({ persona, memory, controlHelp = '' }) {
-  const p = fitBlock(persona, PERSONA_LIMIT);
-  const m = fitBlock(memory, MEMORY_LIMIT, true);
+/** Character budgets for the persona and memory blocks, scaled to the model's context window.
+ *  About 55% of the window goes to the system prompt (~3.3 characters per token); the rest is for history and the reply.
+ *  The old fixed 5500 limits remain the floor, so small windows behave as before. */
+export function limitsForContext(numCtx) {
+  const n = Number(numCtx);
+  if (!Number.isFinite(n) || n <= 0) return { persona: PERSONA_LIMIT, memory: MEMORY_LIMIT };
+  const total = Math.floor(n * 0.55 * 3.3);
+  const persona = Math.max(PERSONA_LIMIT, Math.min(20000, Math.floor(total * 0.2)));
+  return { persona, memory: Math.max(MEMORY_LIMIT, total - persona) };
+}
+
+export function buildSystemPrompt({ persona, memory, controlHelp = '', numCtx }) {
+  const lim = limitsForContext(numCtx);
+  const p = fitBlock(persona, lim.persona);
+  const m = fitBlock(memory, lim.memory, true);
   if (!p) return FALLBACK_PERSONA + (controlHelp ? '\n\n' + controlHelp : '');
   const parts = [p];
   if (m) parts.push('What you remember about the user and your shared history:\n' + m);
