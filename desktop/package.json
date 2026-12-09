@@ -35,10 +35,6 @@
       {
         "from": "../roxanne_wolf_security_breach.glb",
         "to": "models/roxanne_wolf_security_breach.glb"
-      },
-      {
-        "from": "assets/letta",
-        "to": "letta"
       }
     ],
     "win": {

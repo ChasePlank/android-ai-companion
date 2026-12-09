@@ -38,6 +38,30 @@ jobs:
         with: { node-version: 22, cache: npm, cache-dependency-path: desktop/package-lock.json }
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
+      - name: Install (skip the Electron binary; tests do not need it)
+        working-directory: desktop
+        env: { ELECTRON_SKIP_BINARY_DOWNLOAD: '1' }
+        run: npm ci
+      - name: Fetch-script tests
+        run: python3 -m unittest tools/test_fetch_roxanne_files.py
+      - name: Unit tests
+        working-directory: desktop
+        run: npm test
+      - name: Build renderer and run headless Chrome end-to-end test
+        working-directory: desktop
+        run: |
+          node scripts/build.mjs
+          node scripts/e2e.mjs
+  windows:
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: desktop/package-lock.json }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
       - name: Bundle Roxanne persona and memory (skipped without the secret)
         shell: bash
         env:
