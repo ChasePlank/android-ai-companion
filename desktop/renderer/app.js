@@ -103,8 +103,28 @@ async function refreshModels(active) {
   const { models, active: cur } = await api('/api/models'); const sel = $('modelSel'); sel.length = 0;
   for (const m of models) sel.append(new Option(`${m.name}${m.builtin ? ' (built in)' : ''}${m.rigged ? '' : ' - no body gestures'}`, m.file));
   sel.value = active ?? cur ?? ''; $('modelDel').disabled = !models.find((m) => m.file === sel.value && !m.builtin);
+  await refreshHeader(models, active ?? cur);
   return models;
 }
+let characters = [];
+async function refreshHeader(models, cur) {
+  models ??= (await api('/api/models')).models; characters = (await api('/api/characters')).characters;
+  const c = characters.find((x) => x.file === cur || x.nude === cur); const baseFile = c ? c.file : cur;
+  const sel = $('charSel'); sel.length = 0; for (const m of models) sel.append(new Option(m.name, m.file)); sel.value = baseFile ?? '';
+  $('input').placeholder = `Talk to ${(models.find((m) => m.file === baseFile)?.name ?? 'her')}…`;
+  $('nudeBox').hidden = !c?.nude; $('nudeChk').checked = !!c && cur === c.nude;
+}
+$('charSel').onchange = () => useModel($('charSel').value).catch((e) => add('err', e.message));
+$('nudeChk').onchange = () => { const c = characters.find((x) => x.file === $('charSel').value); if (c?.nude) useModel($('nudeChk').checked ? c.nude : c.file).catch((e) => add('err', e.message)); };
+async function paintDev() {
+  const j = await api('/api/characters'); characters = j.characters;
+  $('devState').textContent = j.dev ? 'Developer mode is on.' : 'Developer mode is off.'; $('devOn').hidden = j.dev; $('devPw').hidden = j.dev; $('devOff').hidden = !j.dev; $('relRow').hidden = !j.dev;
+  if (j.dev) { const rc = $('relChar'), rl = $('relLevel'); const prev = rc.value; rc.length = 0; rl.length = 0; for (const c of characters) rc.append(new Option(c.name, c.name)); if (prev) rc.value = prev; for (const l of j.levels) rl.append(new Option(l.name, l.score)); const sc = j.relationship[rc.value] ?? 100; rl.value = [...rl.options].reverse().find((o) => Number(o.value) <= sc)?.value ?? 100; }
+}
+$('devOn').onclick = async () => { try { await api('/api/dev', { password: $('devPw').value }); $('devPw').value = ''; await paintDev(); await refreshModels(); } catch (e) { $('devState').textContent = e.message; } };
+$('devOff').onclick = async () => { await api('/api/dev', { off: true }); await paintDev(); const cur = status.model?.file; await useModel(characters.find((c) => c.nude === cur)?.file ?? cur); };
+$('relLevel').onchange = async () => { await api('/api/relationship', { name: $('relChar').value, score: Number($('relLevel').value) }); await refreshModels(status.model?.file); };
+$('relChar').onchange = () => paintDev();
 async function useModel(file) {
   await api('/api/settings', { activeModel: file }); status = { ...status, ...(await api('/api/status')) };
   await showModel(file); await refreshModels(file);
@@ -114,7 +134,7 @@ async function boot() {
   viewer = new RoxanneViewer($('view'), ROXANNE_RIG);
   $('banner').hidden = status.persona || !status.owner;
   if (!status.persona) $('banner').textContent = 'Roxanne’s persona and memory have not been loaded yet, so a generic prompt is in use. Sign in with GitHub, or import her Letta agent in Settings.';
-  await showModel(status.model?.file ?? ROXANNE_RIG.file);
+  await showModel(status.model?.file ?? ROXANNE_RIG.file); await refreshHeader(undefined, status.model?.file).catch(() => {});
   window.__companion = { viewer, send };
 }
 
@@ -140,7 +160,7 @@ $('llmRefresh').onclick = () => refreshLlm();
 $('llmSel').onchange = async () => { await api('/api/settings', { openai: { model: $('llmSel').value } }); $('llmOut').textContent = `Default model set to ${$('llmSel').value}.`; };
 $('settingsBtn').onclick = async () => {
   const s = await api('/api/settings'); await refreshLlm(s.openai?.model);
-  await refreshAgents(s.activeAgent); activeBefore = s.activeAgent ?? null; await refreshModels(); await refreshAuth();
+  await refreshAgents(s.activeAgent); activeBefore = s.activeAgent ?? null; await refreshModels(); await refreshAuth(); await paintDev();
   $('roots').value = (s.tools.roots ?? []).join('\n');
   for (const el of sf.elements) if (el.name) { const v = get(s, el.name); if (el.type === 'checkbox') el.checked = !!v; else el.value = v ?? ''; }
   dlg.showModal();

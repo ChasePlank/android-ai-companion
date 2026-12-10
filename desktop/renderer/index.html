@@ -5,7 +5,8 @@
 <main>
   <section id="stage"><canvas id="view"></canvas><div id="banner" hidden></div></section>
   <aside id="chat">
-    <header><strong>Roxanne</strong><span id="state"></span><button id="settingsBtn" title="Settings">⚙</button></header>
+    <header><select id="charSel" title="Character"></select><label id="nudeBox" hidden><input type="checkbox" id="nudeChk"> Nude variant</label><span id="state"></span><button id="settingsBtn" title="Settings">⚙</button></header>
+    <details id="partsBox" hidden><summary>Parts (show or hide meshes)</summary><div id="parts"></div><button type="button" id="partsAll">Show all</button></details>
     <div id="log" role="log" aria-live="polite"></div>
     <div id="approvals"></div>
     <details id="debug"><summary>Body commands</summary><pre id="debugLog"></pre></details>
@@ -31,8 +32,12 @@
   <fieldset><legend>3D model</legend>
     <label>Active model <select id="modelSel"></select></label>
     <div class="row"><button type="button" id="modelImp">Import .glb…</button><button type="button" id="modelDel">Remove imported model</button><input type="file" id="modelFile" accept=".glb" hidden></div>
-    <details id="partsBox"><summary>Parts (show or hide meshes)</summary><div id="parts"></div><button type="button" id="partsAll">Show all</button></details>
     <small id="modelOut">Imported models are stored in the app's data folder, not the repo. Body-control gestures only work on models with Roxanne's joint names; other models still show, speak and animate the jaw if it matches.</small></fieldset>
+  <fieldset><legend>Developer mode</legend>
+    <div id="devState"></div>
+    <div class="row"><input type="password" id="devPw" placeholder="Password" autocomplete="off"><button type="button" id="devOn">Unlock</button><button type="button" id="devOff" hidden>Turn off</button></div>
+    <div id="relRow" hidden><label>Test relationship <select id="relChar"></select> <select id="relLevel"></select></label></div>
+    <small>Nude variants stay hidden until developer mode is on or a character reaches the Lover relationship level.</small></fieldset>
   <fieldset><legend>Import agents from Letta</legend>
     <label>Server URL <input id="impUrl" value="https://api.letta.com"></label><label>API key (used once, not saved) <input id="impKey" type="password" autocomplete="off"></label>
     <div class="row"><button type="button" id="impBtn">Import all agents</button></div><div id="impOut" role="status"></div></fieldset>

@@ -15,6 +15,8 @@ import { createVoice } from './voice.js';
 import { readGlb, rigMatch } from './glb.js';
 import { createAuth } from './auth.js';
 import { listModels as listLlmModels } from './ollama.js';
+import crypto from 'node:crypto';
+import { CHARACTERS, LEVELS, nudeUnlocked } from '../shared/characters.js';
 import { plan as cloudPlan, apply as cloudApply, pullAll, agentMeta } from './agent-cloud.js';
 import { buildSystemPrompt } from '../shared/persona.js';
 import { describeControls, parseControl } from '../shared/control.js';
@@ -35,14 +37,25 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
   const MAX_TOOL_STEPS = 8;
   const MAX_MODEL_BYTES = 250 * 1024 * 1024, SAFE_MODEL = /^[A-Za-z0-9][A-Za-z0-9._ -]{0,80}\.glb$/i;
   const userModelPath = (n) => path.join(store.modelsDir(), n);
-  const builtinModels = () => { try { return fs.readdirSync(modelsDir).filter((f) => f === rig.file); } catch { return []; } };
-  function modelInfo(file, builtin) {
-    let match = 0, nodes = 0;
-    try { const g = readGlb(fs.readFileSync(builtin ? path.join(modelsDir, file) : userModelPath(file))); nodes = g.nodes.length; match = rigMatch(g.nodes, rig); } catch { /* unreadable */ }
-    return { file, name: file.replace(/\.glb$/i, ''), builtin, nodes, rigged: match >= 0.8 };
+  // Built-in characters: the base list is always available; a nude variant only exists for the app once unlocked.
+  const NUDE_FILES = new Set(CHARACTERS.filter((c) => c.nude).map((c) => c.nude));
+  const nudeFor = (c) => (c.nude && nudeUnlocked(store.settings(), c.name) ? c.nude : null);
+  const nudeAllowedFile = (file) => { const c = CHARACTERS.find((x) => x.nude === file); return !c || nudeUnlocked(store.settings(), c.name); };
+  const hasFile = (f) => { try { return fs.statSync(path.join(modelsDir, f)).isFile(); } catch { return false; } };
+  const builtinEntries = () => CHARACTERS.flatMap((c) => [{ file: c.file, name: c.name }, ...(nudeFor(c) ? [{ file: c.nude, name: `${c.name} (nude variant)`, variantOf: c.name }] : [])]).filter((e) => hasFile(e.file));
+  const modelCache = new Map();
+  function modelInfo(e, builtin) {
+    const file = e.file ?? e; let match = 0, nodes = 0;
+    const key = `${builtin}:${file}`;
+    try { const g = builtin ? (modelCache.get(key) ?? readGlb(fs.readFileSync(path.join(modelsDir, file)))) : readGlb(fs.readFileSync(userModelPath(file))); if (builtin) modelCache.set(key, g); nodes = g.nodes.length; match = rigMatch(g.nodes, rig); } catch { /* unreadable */ }
+    return { file, name: e.name ?? file.replace(/\.glb$/i, ''), builtin, nodes, rigged: match >= 0.8, variantOf: e.variantOf ?? null };
   }
-  const listModels = () => [...builtinModels().map((f) => modelInfo(f, true)), ...store.userModels().map((f) => modelInfo(f, false))];
-  const activeModel = () => { const want = store.settings().activeModel; const all = listModels(); return all.find((m) => m.file === want) ?? all.find((m) => m.file === rig.file) ?? all[0] ?? null; };
+  const listModels = () => [...builtinEntries().filter((e) => !e.variantOf).map((e) => modelInfo(e, true)), ...store.userModels().map((f) => modelInfo(f, false))];
+  const activeModel = () => {
+    const want = store.settings().activeModel; const base = builtinEntries(); const all = [...listModels(), ...base.filter((e) => e.variantOf).map((e) => modelInfo(e, true))];
+    return all.find((m) => m.file === want) ?? all.find((m) => m.file === rig.file) ?? all[0] ?? null;
+  };
+  const characterList = () => CHARACTERS.filter((c) => hasFile(c.file)).map((c) => ({ name: c.name, file: c.file, nude: nudeFor(c) && hasFile(c.nude) ? c.nude : null }));
   const rawBody = (req, limit) => new Promise((ok, bad) => { let n = 0; const c = []; req.on('data', (d) => { n += d.length; if (n > limit) { bad(Object.assign(new Error('File too large'), { code: 413 })); req.destroy(); } else c.push(d); }); req.on('end', () => ok(Buffer.concat(c))); req.on('error', bad); });
   const json = (res, code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
   const body = (req) => new Promise((ok, bad) => { let n = 0; const c = []; req.on('data', (d) => { n += d.length; if (n > 65536) { bad(new Error('Body too large')); req.destroy(); } else c.push(d); }); req.on('end', () => { try { ok(JSON.parse(Buffer.concat(c).toString() || '{}')); } catch { bad(new Error('Bad JSON')); } }); });
@@ -81,7 +94,7 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
   }
 
   async function turn(message) {
-    const settings = effectiveSettings();
+    const settings = effectiveSettings(); state.otherChar = null;
     const user = String(message ?? '').trim();
     if (!user) throw Object.assign(new Error('Empty message'), { code: 400 });
     if (user.length > MAX_USER_CHARS) throw Object.assign(new Error('Message too long'), { code: 400 });
@@ -94,7 +107,9 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
       raw = await llm.chatLetta({ settings, user, signal: ac.signal, preamble: state.lettaPrimed ? '' : `[Desktop companion note — you now have a 3D body in a desktop window.]\n${controlHelp}` });
       state.lettaPrimed = true;
     } else {
-      const system = buildSystemPrompt({ persona: store.persona(), memory: store.memory(), controlHelp, numCtx: numCtxOf(settings) });
+      const ch = activeModel(); const other = !store.active() && ch?.builtin ? (ch.variantOf ?? ch.name) : null; const otherChar = other && other !== 'Roxanne' ? other : null;
+      state.otherChar = otherChar;
+      const system = buildSystemPrompt({ persona: otherChar ? `You are ${otherChar}, a personal companion. Be concise and honest. Never claim abilities you do not have.` : store.persona(), memory: otherChar ? null : store.memory(), controlHelp, numCtx: numCtxOf(settings) });
       const ctxN = numCtxOf(settings), historyChars = ctxN ? Math.max(MAX_HISTORY_CHARS, Math.floor(ctxN * 3.3 * 0.3)) : MAX_HISTORY_CHARS;
       const recent = []; let budget = 0;
       for (let i = state.history.length - 1; i >= 0 && recent.length < MAX_HISTORY_PAIRS * 2; i--) { budget += state.history[i].content.length; if (budget > historyChars) break; recent.unshift(state.history[i]); }
@@ -116,7 +131,7 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
       }
     }
     // Memory tags only matter for the local provider; a Letta agent manages its own memory.
-    const notes = settings.provider === 'letta' ? [] : extractNotes(raw);
+    const notes = settings.provider === 'letta' || state.otherChar ? [] : extractNotes(raw);
     const withoutMemory = stripRemember(raw) || raw.trim();
     const { text, actions, warnings } = parseControl(withoutMemory, rig);
     const shown = text || withoutMemory.replace(/\[[A-Z]+[^\]]*\]/g, '').trim() || '…';
@@ -155,12 +170,25 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
           return json(res, 200, publicSettings(saved));
         }
         if (url.pathname === '/api/chat' && req.method === 'POST') { const { message } = await body(req); return json(res, 200, await turn(message)); }
+        if (url.pathname === '/api/characters' && req.method === 'GET') { const s = store.settings(); return json(res, 200, { characters: characterList(), dev: !!s.dev?.enabled, relationship: s.relationship ?? {}, levels: LEVELS.map(([n, v]) => ({ name: n, score: v })) }); }
+        if (url.pathname === '/api/dev' && req.method === 'POST') {
+          const { password, off } = await body(req);
+          if (off) store.saveSettings({ dev: { enabled: false } }, { internal: true });
+          else { const h = (x) => crypto.createHash('sha256').update(String(x ?? '')).digest(); if (!crypto.timingSafeEqual(h(password), h('Roxanne'))) return json(res, 403, { error: 'Incorrect password' }); store.saveSettings({ dev: { enabled: true } }, { internal: true }); }
+          return json(res, 200, { dev: !!store.settings().dev?.enabled, characters: characterList() });
+        }
+        if (url.pathname === '/api/relationship' && req.method === 'POST') {
+          if (!store.settings().dev?.enabled) return json(res, 403, { error: 'Developer mode is required' });
+          const { name, score } = await body(req); const c = CHARACTERS.find((x) => x.name === name); const v = Number(score);
+          if (!c || !Number.isFinite(v) || v < 0 || v > 1099) return json(res, 400, { error: 'Bad character or score' });
+          store.saveSettings({ relationship: { [c.name]: v } }, { internal: true }); return json(res, 200, { characters: characterList() });
+        }
         if (url.pathname === '/api/llm/models' && req.method === 'GET') { const o = store.settings().openai; return json(res, 200, await listLlmModels({ baseUrl: url.searchParams.get('baseUrl') || o.baseUrl, apiKey: o.apiKey, fetchImpl, env: store.env })); }
         if (url.pathname === '/api/models' && req.method === 'GET') return json(res, 200, { models: listModels(), active: activeModel()?.file ?? null });
         if (url.pathname === '/api/models' && req.method === 'POST') {
           const name = String(url.searchParams.get('name') ?? '').replace(/^.*[\\/]/, '');
           if (!SAFE_MODEL.test(name)) return json(res, 400, { error: 'Name must be letters, digits, spaces, . _ - and end in .glb' });
-          if (builtinModels().includes(name)) return json(res, 400, { error: 'That name is used by a built-in model' });
+          if (CHARACTERS.some((c) => c.file === name || c.nude === name)) return json(res, 400, { error: 'That name is used by a built-in model' });
           if (Number(req.headers['content-length'] ?? 0) > MAX_MODEL_BYTES) return json(res, 413, { error: 'File too large (250 MB max)' });
           let buf; try { buf = await rawBody(req, MAX_MODEL_BYTES); } catch (e) { return json(res, e.code === 413 ? 413 : 400, { error: e.message }); }
           let info; try { info = readGlb(buf); } catch (e) { return json(res, 400, { error: e.message }); }
@@ -205,7 +233,7 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
         return json(res, 404, { error: 'Not found' });
       }
       let file;
-      if (url.pathname.startsWith('/models/')) { const n = path.basename(decodeURIComponent(url.pathname)); if (!n.endsWith('.glb')) return json(res, 404, { error: 'Not found' }); file = store.userModels().includes(n) ? userModelPath(n) : path.join(modelsDir, n); }
+      if (url.pathname.startsWith('/models/')) { const n = path.basename(decodeURIComponent(url.pathname)); if (!n.endsWith('.glb') || !nudeAllowedFile(n)) return json(res, 404, { error: 'Not found' }); file = store.userModels().includes(n) ? userModelPath(n) : path.join(modelsDir, n); }
       else { const rel = path.normalize(decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname)); file = path.join(distDir, rel); if (!file.startsWith(distDir + path.sep)) return json(res, 403, { error: 'Forbidden' }); }
       if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return json(res, 404, { error: 'Not found' });
       const size = fs.statSync(file).size;

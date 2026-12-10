@@ -100,6 +100,8 @@ export const DEFAULT_SETTINGS = {
   activeModel: '',
   agentModes: {},
   meshHidden: {},
+  dev: { enabled: false },
+  relationship: {},
   voice: { enabled: false, python: 'python', port: 5200 },
   speech: true,
   activeAgent: null,

@@ -63,8 +63,8 @@ export class Store {
     if (this.sessionToken && !s.tools.githubToken) s.tools = { ...s.tools, githubToken: this.sessionToken };
     return s;
   }
-  saveSettings(patch) {
-    const allowed = ['provider', 'openai', 'letta', 'memoryToken', 'speech', 'activeAgent', 'tools', 'sync', 'voice', 'activeModel', 'agentModes', 'meshHidden'];
+  saveSettings(patch, { internal = false } = {}) {
+    const allowed = [...(internal ? ['dev', 'relationship'] : []), 'provider', 'openai', 'letta', 'memoryToken', 'speech', 'activeAgent', 'tools', 'sync', 'voice', 'activeModel', 'agentModes', 'meshHidden'];
     const ownerOnly = ['letta', 'memoryToken', 'activeAgent', 'tools', 'sync'];
     const clean = Object.fromEntries(Object.entries(patch ?? {}).filter(([k]) => allowed.includes(k) && !(this.guest && ownerOnly.includes(k))));
     if (this.guest && clean.provider === 'letta') delete clean.provider;
