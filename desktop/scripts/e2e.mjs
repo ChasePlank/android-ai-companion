@@ -12,7 +12,7 @@ const chrome = process.env.CHROME_PATH || ['/usr/bin/google-chrome', 'C:/Program
 const shots = process.env.SHOTS_DIR;
 const store = new Store({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'rx-')), assetsDir: path.join(root, 'assets/letta'), env: {} });
 let reply = 'Hello! [GESTURE: wave] [REMEMBER: e2e test note]';
-const { server, port } = await startServer({ store, distDir: path.join(root, 'dist'), modelsDir: path.resolve(root, '..'), llm: { chatOpenAI: async () => reply, completeOpenAI: async ({ messages }) => (messages.at(-1).role === 'tool' ? { content: `Done: ${messages.at(-1).content}` } : { content: null, tool_calls: [{ id: 'c1', function: { name: 'write_file', arguments: JSON.stringify({ path: 'hello.txt', content: 'from the agent' }) } }] }) } });
+const { server, port } = await startServer({ store, distDir: path.join(root, 'dist'), modelsDir: path.resolve(root, '..'), llm: { chatOpenAI: async () => reply, completeOpenAI: async ({ messages, tools }) => !(tools || []).some((t) => t.function?.name === 'write_file') ? { content: reply } : (messages.at(-1).role === 'tool' ? { content: `Done: ${messages.at(-1).content}` } : { content: null, tool_calls: [{ id: 'c1', function: { name: 'write_file', arguments: JSON.stringify({ path: 'hello.txt', content: 'from the agent' }) } }] }) } });
 const browser = await chromium.launch({ executablePath: chrome, args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 try {
   const page = await browser.newPage({ viewport: { width: 1100, height: 760 } });
