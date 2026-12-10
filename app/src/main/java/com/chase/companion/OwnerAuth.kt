@@ -87,6 +87,8 @@ internal object OwnerAuth {
         }
         throw java.io.IOException("The code expired. Try again.")
     }
+    /** Forgets the sign-in but leaves her memory files in place (used by the full reset). */
+    fun disconnect(c: Context) { prefs(c).edit().clear().apply() }
     /** Signs out and removes Roxanne's private files from this phone. */
     fun signOut(c: Context) {
         prefs(c).edit().clear().apply()

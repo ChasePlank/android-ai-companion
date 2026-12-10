@@ -20,7 +20,7 @@ import java.nio.ByteOrder
 import java.security.MessageDigest
 
 class ModelNodeActivity : Activity() {
-    private val models = listOf("roxanne_wolf_security_breach.glb", "fexa_blush_alt_nude.glb", "loona.glb")
+    private val models = CharacterCatalog.files
     private var viewer: ModelViewer? = null
     private var cameraControls: Manipulator? = null
     private fun resetCameraView() { cameraControls?.let { it.jumpToBookmark(it.homeBookmark) } }

@@ -21,8 +21,8 @@ import android.widget.Toast
 import java.util.Locale
 
 object CompanionCue {
-    val names = listOf("Roxanne", "Fexa", "Loona")
-    val files = listOf("roxanne_wolf_security_breach.glb", "fexa_blush_alt_nude.glb", "loona.glb")
+    val names = CharacterCatalog.names
+    val files = CharacterCatalog.files
     var character = 0
         private set
     val name get() = names[character]
@@ -32,7 +32,8 @@ object CompanionCue {
     private fun prefs(c: Context) = c.getSharedPreferences("hands_free_options", Context.MODE_PRIVATE)
     fun overlayEnabled(c: Context) = prefs(c).getBoolean("overlay_enabled", true)
     fun select(c: Context, spoken: String) {
-        val next = when (spoken.lowercase(Locale.ROOT)) { "roxy", "roxanne" -> 0; "fexa" -> 1; "loona" -> 2; else -> return }
+        val said = spoken.lowercase(Locale.ROOT)
+        val next = if (said == "roxy") 0 else names.indexOfFirst { it.lowercase(Locale.ROOT) == said }.takeIf { it >= 0 } ?: return
         if (character != next) FloatingAvatarOverlay.hide()
         character = next
     }
