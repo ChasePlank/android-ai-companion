@@ -10,8 +10,8 @@
     <div id="log" role="log" aria-live="polite"></div>
     <div id="approvals"></div>
     <details id="debug"><summary>Body commands</summary><pre id="debugLog"></pre></details>
-    <form id="form"><textarea id="input" rows="2" placeholder="Talk to Roxanne…" maxlength="8000"></textarea>
-      <div class="row"><button id="send" type="submit">Send</button><button id="stop" type="button" hidden>Stop</button><button id="clear" type="button">Clear</button></div></form>
+    <form id="form"><div id="typingBar" hidden role="status"></div><textarea id="input" rows="2" placeholder="Talk to Roxanne…" maxlength="8000"></textarea>
+      <div class="row"><button id="send" type="submit">Send</button><button id="stop" type="button" hidden>Stop</button><button id="stopVoice" type="button" hidden>Stop voice</button><button id="clear" type="button">Clear</button></div></form>
   </aside>
 </main>
 <dialog id="nodeDlg"><div id="nodePanel">
@@ -47,7 +47,10 @@
     <div id="relRow" hidden><label>Test relationship <select id="relChar"></select> <select id="relLevel"></select></label> <button type="button" id="relOff">Use real level</button></div>
     <small>Five wrong passwords lock developer mode until a full reset.</small></fieldset>
   <fieldset><legend>Reset</legend><button type="button" id="fullReset">Full reset…</button>
-    <small>Wipes chat history, relationship levels and node calibration, and disconnects GitHub. Her memory is kept.</small></fieldset>
+    <small>Wipes chat history, relationship levels and node calibration, and disconnects GitHub. Her memory and your agents are kept.</small></fieldset>
+  <fieldset><legend>Import agents from Letta</legend>
+    <label>Server URL <input id="impUrl" value="https://api.letta.com"></label><label>API key (used once, not saved) <input id="impKey" type="password" autocomplete="off"></label>
+    <div class="row"><button type="button" id="impBtn">Import all agents</button></div><div id="impOut" role="status"></div></fieldset>
   <fieldset><legend>Agent tools (local model only)</legend>
     <label><input type="checkbox" name="tools.enabled"> Let the agent use tools</label>
     <label>Folders it may read (one absolute path per line) <textarea id="roots" rows="3" placeholder="C:\Users\you\code"></textarea></label>
@@ -62,7 +65,7 @@
     <small>Uses the token below (needs read/write access to that repo's contents). Both devices merge their edits; nothing is deleted.</small></fieldset>
   <label>Memory sync token (private roxanne-memory repo, optional) <input name="memoryToken" type="password"></label>
   <label><input type="checkbox" name="speech"> Speak replies</label>
-  <fieldset><legend>Roxanne voice</legend><label><input type="checkbox" name="voice.enabled"> Use Roxanne's converted voice (otherwise the system voice)</label><label>Python <input name="voice.python"></label><label>Port <input name="voice.port" type="number"></label><small>Needs Python 3.10+ with the packages in <code>voice/requirements.txt</code> (installed with pip), then a one-time <code>python roxy_voice.py setup</code> from the app's <code>resources/voice</code> folder. Without it, replies use your system voice.</small><div class="row"><button type="button" id="voiceTest">Test voice</button></div><div id="voiceOut" role="status"></div></fieldset>
+  <fieldset><legend>Roxanne voice</legend><label><input type="checkbox" name="voice.enabled"> Use Roxanne's converted voice (otherwise the system voice)</label><label>Python <input name="voice.python"></label><label>Port <input name="voice.port" type="number"></label><small>The setup button finds or installs Python 3.10+, creates a private environment in the app's data folder, installs the packages and downloads her voice models (several hundred MB, a few minutes). Without it, replies use your system voice.</small><div class="row"><button type="button" id="voiceSetup">Set up Roxanne voice (installs a private Python environment)</button><button type="button" id="voiceTest">Test voice</button></div><pre id="voiceLog" hidden></pre><div id="voiceOut" role="status"></div></fieldset>
   <div class="row"><button value="save" id="saveSettings">Save</button><button value="cancel">Cancel</button></div>
 </form></dialog>
 <script src="app.js"></script>

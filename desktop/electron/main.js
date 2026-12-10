@@ -38,6 +38,7 @@ app.whenReady().then(async () => {
   const origin = `http://127.0.0.1:${port}`;
   win = new BrowserWindow({
     width: 1200, height: 800, backgroundColor: '#14121a', title: 'Alongside',
+    icon: packaged ? path.join(process.resourcesPath, 'icon.png') : path.join(root, 'icons/icon.png'),
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
   });
   win.setMenuBarVisibility(false);

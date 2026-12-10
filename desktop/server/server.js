@@ -8,9 +8,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Store } from './store.js';
 import { chatOpenAI, completeOpenAI, stripThink, numCtxOf } from './llm.js';
+import { LettaClient, exportAll } from './letta-export.js';
 import { createTools, ApprovalQueue } from './tools.js';
 import { runSync } from './agent-sync.js';
 import { createVoice } from './voice.js';
+import { createVoiceSetup, venvPython } from './voice-setup.js';
 import { readGlb, rigMatch } from './glb.js';
 import { createAuth } from './auth.js';
 import { listModels as listLlmModels } from './ollama.js';
@@ -31,6 +33,14 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, compl
   const state = { history: [], port: 0 };
   const approvals = new ApprovalQueue();
   const voice = createVoice({ getSettings: () => store.settings(), fetchImpl });
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const voiceScript = process.env.ROXY_VOICE_SCRIPT || path.join(here, '..', 'voice', 'roxy_voice.py');
+  const voiceData = process.env.ROXY_VOICE_DIR || path.join(here, '..', 'voice', 'data');
+  const voiceSetup = createVoiceSetup({
+    script: voiceScript, requirements: path.join(path.dirname(voiceScript), 'requirements.txt'), dataDir: voiceData,
+    toolsDir: process.env.ROXY_TOOLS_DIR || path.join(here, '..', '..', 'tools'), envDir: path.join(path.dirname(voiceData), 'voice-env'),
+    onDone: (py) => { store.saveSettings({ voice: { enabled: true, python: py } }); },
+  });
   const tools = createTools({ store, approvals, fetchImpl });
   const auth = createAuth({ store, fetchImpl });
   const ownerOnly = (res) => { if (store.guest) { json(res, 403, { error: 'Sign in with GitHub to use this.' }); return true; } return false; };
@@ -40,9 +50,11 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, compl
   // Built-in characters: the base list is always available; a nude variant only exists for the app once unlocked.
   const NUDE_FILES = new Set(CHARACTERS.filter((c) => c.nude).map((c) => c.nude));
   const nudeFor = (c) => (c.nude && nudeUnlocked(store.settings(), c.name) ? c.nude : null);
-  const nudeAllowedFile = (file) => { const c = CHARACTERS.find((x) => x.nude === file); return !c || nudeUnlocked(store.settings(), c.name); };
+  const devOn = () => !!store.settings().dev?.enabled;
+  const shown = (c) => !c.devOnly || devOn();
+  const nudeAllowedFile = (file) => { const c = CHARACTERS.find((x) => x.nude === file || x.file === file); if (!c) return true; if (!shown(c)) return false; return c.nude !== file || nudeUnlocked(store.settings(), c.name); };
   const hasFile = (f) => { try { return fs.statSync(path.join(modelsDir, f)).isFile(); } catch { return false; } };
-  const builtinEntries = () => CHARACTERS.flatMap((c) => [{ file: c.file, name: c.name }, ...(nudeFor(c) ? [{ file: c.nude, name: `${c.name} (nude variant)`, variantOf: c.name }] : [])]).filter((e) => hasFile(e.file));
+  const builtinEntries = () => CHARACTERS.filter(shown).flatMap((c) => [{ file: c.file, name: c.name }, ...(nudeFor(c) ? [{ file: c.nude, name: `${c.name} (nude variant)`, variantOf: c.name }] : [])]).filter((e) => hasFile(e.file));
   const modelCache = new Map();
   function modelInfo(e, builtin) {
     const file = e.file ?? e; let match = 0, nodes = 0;
@@ -59,7 +71,7 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, compl
   const nodesOf = (file) => { const builtin = CHARACTERS.some((c) => c.file === file || c.nude === file); try { return readGlb(fs.readFileSync(builtin ? path.join(modelsDir, file) : userModelPath(file))).nodes; } catch { return null; } };
   const isRigged = (file, nodes) => rigMatch(nodes ?? [], rig) >= 0.8;
   const rigFor = (file) => { const nodes = nodesOf(file); if (!nodes) return rig; return effectiveRig(rig, store.calibration(file), { rigged: isRigged(file, nodes) }); };
-  const characterList = () => CHARACTERS.filter((c) => hasFile(c.file)).map((c) => ({ name: c.name, file: c.file, nude: nudeFor(c) && hasFile(c.nude) ? c.nude : null }));
+  const characterList = () => CHARACTERS.filter((c) => shown(c) && hasFile(c.file)).map((c) => ({ name: c.name, file: c.file, nude: nudeFor(c) && hasFile(c.nude) ? c.nude : null }));
   // Score the user's message against the active built-in character, and drop a variant back to its base the moment she leaves the Lover range.
   function scoreForActive(user) {
     const m = activeModel(); if (!m?.builtin) return { messages: [] };
@@ -238,6 +250,8 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, compl
           fs.unlinkSync(userModelPath(name)); if (store.settings().activeModel === name) store.saveSettings({ activeModel: '' });
           return json(res, 200, { models: listModels(), active: activeModel()?.file ?? null });
         }
+        if (url.pathname === '/api/voice/setup' && req.method === 'GET') return json(res, 200, voiceSetup.status());
+        if (url.pathname === '/api/voice/setup' && req.method === 'POST') { voiceSetup.start(); return json(res, 200, voiceSetup.status()); }
         if (url.pathname === '/api/speak' && req.method === 'POST') {
           const { text, mood } = await body(req);
           if (!voice.enabled()) return json(res, 409, { error: 'Roxanne voice is off' });
@@ -254,6 +268,14 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, compl
         if (url.pathname === '/api/agents' && req.method === 'GET') return json(res, 200, { agents: store.agents(), active: store.active() });
         if (url.pathname === '/api/approvals' && req.method === 'GET') return json(res, 200, { pending: approvals.list() });
         if (url.pathname === '/api/approvals' && req.method === 'POST') { const { id, allow } = await body(req); return json(res, approvals.resolve(String(id), allow === true) ? 200 : 404, { ok: true }); }
+        if (url.pathname === '/api/letta/import' && req.method === 'POST') {
+          if (ownerOnly(res)) return;
+          // The Letta key is used for this request only and never stored.
+          const { baseUrl, apiKey, only, includeMessages } = await body(req);
+          if (typeof baseUrl !== 'string' || !/^https?:\/\//.test(baseUrl)) throw Object.assign(new Error('baseUrl must be http(s)'), { code: 400 });
+          const results = await exportAll({ client: new LettaClient({ baseUrl, apiKey: String(apiKey ?? ''), fetchImpl }), outDir: store.agentsDir(), only: Array.isArray(only) ? only : undefined, includeMessages: includeMessages !== false });
+          return json(res, 200, { results, agents: store.agents() });
+        }
         return json(res, 404, { error: 'Not found' });
       }
       let file;

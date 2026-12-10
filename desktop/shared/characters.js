@@ -2,7 +2,7 @@
 // hidden everywhere until it is unlocked (developer mode, or a Lover-range relationship score of 1000-1099 with that character).
 export const CHARACTERS = [
   { name: 'Roxanne', file: 'roxanne_wolf_security_breach.glb' },
-  { name: 'Fexa', file: 'fexa_blush_alt_nude.glb' },
+  { name: 'Fexa', file: 'fexa_blush_alt_nude.glb', devOnly: true }, // her only model is the nude one, so she stays hidden until developer mode is on
   { name: 'Loona', file: 'loona.glb' },
   { name: 'Bonfie', file: 'bonfie (1).glb', nude: 'bonfie_nsfw_blender.glb' },
   { name: 'Chiku', file: 'classic_chiku.glb', nude: 'chiku_nude.glb' },

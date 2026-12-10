@@ -15,8 +15,8 @@ function add(kind, text) { const d = document.createElement('div'); d.className 
 let poll = null;
 function setBusy(b) {
   busy = b; $('send').disabled = b; $('stop').hidden = !b; $('state').textContent = b ? 'thinking…' : '';
-  document.getElementById('typing')?.remove();
-  if (b) { const d = document.createElement('div'); d.id = 'typing'; d.className = 'msg bot typing'; d.setAttribute('role', 'status'); d.textContent = `${$('charSel').options[Math.max(0, $('charSel').selectedIndex)]?.textContent || 'She'} is thinking`; for (let i = 0; i < 3; i++) d.append(document.createElement('i')); log.append(d); log.scrollTop = log.scrollHeight; }
+  const bar = $('typingBar'); bar.hidden = !b; bar.textContent = '';
+  if (b) { bar.append(`${$('charSel').options[Math.max(0, $('charSel').selectedIndex)]?.textContent || 'She'} is thinking`); for (let k = 0; k < 3; k++) bar.append(document.createElement('i')); }
   clearInterval(poll); if (!b) renderApprovals([]); else poll = setInterval(async () => { try { renderApprovals((await api('/api/approvals')).pending); } catch { /* ignore */ } }, 700);
 }
 function renderApprovals(list) {
@@ -33,41 +33,52 @@ function renderApprovals(list) {
 }
 
 let voiceAudio = null, voiceToken = 0;
-function stopVoice() { voiceToken++; if (voiceAudio) { voiceAudio.pause(); voiceAudio = null; } }
-async function speakConverted(text) {
-  const mine = ++voiceToken;
-  const res = await fetch('/api/speak', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Companion': '1' }, body: JSON.stringify({ text }) });
-  if (res.status === 204) return true;
-  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
-  const blob = await res.blob();
-  if (mine !== voiceToken) return true;           // superseded or stopped while converting
-  const a = new Audio(URL.createObjectURL(blob)); voiceAudio = a;
-  a.onplay = () => viewer.setSpeaking(true);
-  a.onended = a.onerror = () => { viewer.setSpeaking(false); URL.revokeObjectURL(a.src); };
-  await a.play();
-  return true;
-}
-function speak(text) {
-  if (!status?.speech) return;
-  stopVoice();
-  if (status.voice) {
-    speakConverted(text).catch((e) => { add('err', `Roxanne voice unavailable (${e.message}); using the system voice.`); speakSystem(text); });
-    return;
+function setSpeaking(on) { viewer?.setSpeaking(on); $('stopVoice').hidden = !on; }
+/** Stops whatever is being spoken (converted or system voice), including chunks still queued. */
+function stopVoice() { voiceToken++; if (voiceAudio) { voiceAudio.pause(); voiceAudio = null; } try { speechSynthesis?.cancel(); } catch { /* none */ } setSpeaking(false); }
+/** Splits a reply into sentence-sized pieces so audio starts after the first one and can be stopped between pieces. */
+function speechChunks(text) {
+  const out = []; let cur = '';
+  for (const part of String(text).replace(/\s+/g, ' ').trim().split(/(?<=[.!?…])\s+/)) {
+    if (cur && (cur.length + part.length + 1) > 200) { out.push(cur); cur = part; } else cur = cur ? `${cur} ${part}` : part;
   }
-  speakSystem(text);
+  if (cur) out.push(cur);
+  return out.flatMap((c) => (c.length > 260 ? (c.match(/.{1,240}(\s|$)/g) ?? [c]).map((x) => x.trim()).filter(Boolean) : [c]));
 }
-function speakSystem(text) {
-  if (!('speechSynthesis' in window)) return;
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.onstart = () => viewer.setSpeaking(true);
-  u.onend = u.onerror = () => viewer.setSpeaking(false);
-  speechSynthesis.speak(u);
+async function fetchVoice(text) {
+  const res = await fetch('/api/speak', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Companion': '1' }, body: JSON.stringify({ text }) });
+  if (res.status === 204) return null;
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
+  return res.blob();
+}
+function playBlob(blob) {
+  return new Promise((resolve) => { const a = new Audio(URL.createObjectURL(blob)); voiceAudio = a; const done = () => { URL.revokeObjectURL(a.src); resolve(); }; a.onended = a.onerror = done; a.play().catch(done); });
+}
+function playSystem(text) {
+  return new Promise((resolve) => { if (!('speechSynthesis' in window)) return resolve(); const u = new SpeechSynthesisUtterance(text); u.onend = u.onerror = () => resolve(); speechSynthesis.speak(u); });
+}
+async function speak(text) {
+  if (!status?.speech) return;
+  stopVoice(); const mine = ++voiceToken; const parts = speechChunks(text); if (!parts.length) return;
+  setSpeaking(true);
+  let conv = !!status.voice, warned = false, next = null;
+  if (conv) { next = fetchVoice(parts[0]); next.catch(() => {}); }
+  try {
+    for (let i = 0; i < parts.length && mine === voiceToken; i++) {
+      let blob = null;
+      if (conv) {
+        try { blob = await next; } catch (e) { conv = false; if (!warned) { warned = true; add('err', `Roxanne voice unavailable (${e.message}); using the system voice.`); } }
+        if (conv && i + 1 < parts.length) { next = fetchVoice(parts[i + 1]); next.catch(() => {}); }
+      }
+      if (mine !== voiceToken) return;
+      if (conv) { if (blob) await playBlob(blob); } else await playSystem(parts[i]);
+    }
+  } finally { if (mine === voiceToken) setSpeaking(false); }
 }
 
 async function send(text) {
   text = text.trim(); if (!text || busy) return;
-  speechSynthesis?.cancel(); stopVoice(); viewer.setSpeaking(false);
+  stopVoice();
   add('user', text); setBusy(true);
   try {
     const r = await api('/api/chat', { message: text });
@@ -150,7 +161,8 @@ async function boot() {
 
 $('form').addEventListener('submit', (e) => { e.preventDefault(); const t = $('input').value; $('input').value = ''; send(t); });
 $('input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('form').requestSubmit(); } });
-$('stop').onclick = () => { api('/api/chat/stop', {}); speechSynthesis?.cancel(); stopVoice(); viewer.setSpeaking(false); };
+$('stop').onclick = () => { api('/api/chat/stop', {}); stopVoice(); };
+$('stopVoice').onclick = () => stopVoice();
 $('clear').onclick = async () => { await api('/api/chat/clear', {}); log.textContent = ''; };
 
 const dlg = $('settings'), sf = $('settingsForm'); let activeBefore = null;
@@ -224,14 +236,29 @@ $('modelDel').onclick = async () => {
     status = { ...status, ...(await api('/api/status')) }; await showModel(status.model?.file ?? ROXANNE_RIG.file); await refreshModels(status.model?.file); $('modelOut').textContent = 'Removed.'; }
   catch (e) { $('modelOut').textContent = `Remove failed: ${e.message}`; }
 };
+let voicePoll = null;
+async function paintVoiceSetup() {
+  const j = await api('/api/voice/setup'); const log = $('voiceLog'); log.hidden = !j.log.length; log.textContent = j.log.join('\n'); log.scrollTop = log.scrollHeight;
+  $('voiceSetup').disabled = j.running;
+  if (!j.running) { clearInterval(voicePoll); voicePoll = null; if (j.done) { status = { ...status, ...(await api('/api/status')) }; const s = await api('/api/settings'); const py = document.querySelector('[name="voice.python"]'); if (py) py.value = s.voice.python; const en = document.querySelector('[name="voice.enabled"]'); if (en) en.checked = !!s.voice.enabled; $('voiceOut').textContent = 'Roxanne voice is installed and turned on.'; } else if (j.error) $('voiceOut').textContent = j.error; }
+}
+$('voiceSetup').onclick = async () => { $('voiceOut').textContent = 'Setting up…'; await api('/api/voice/setup', {}); await paintVoiceSetup(); voicePoll ||= setInterval(() => paintVoiceSetup().catch(() => {}), 1500); };
 $('voiceTest').onclick = async () => {
   const out = $('voiceOut'); out.textContent = 'Testing…'; $('voiceTest').disabled = true;
   try {
     const on = document.querySelector('[name="voice.enabled"]')?.checked;
-    if (on) { await api('/api/settings', { voice: { enabled: true, python: document.querySelector('[name="voice.python"]').value || 'python', port: Number(document.querySelector('[name="voice.port"]').value) || 5200 } }); status = { ...status, ...(await api('/api/status')) }; await speakConverted('Hello. This is my voice.'); out.textContent = 'Roxanne voice is working.'; }
+    if (on) { await api('/api/settings', { voice: { enabled: true, python: document.querySelector('[name="voice.python"]').value || 'python', port: Number(document.querySelector('[name="voice.port"]').value) || 5200 } }); status = { ...status, ...(await api('/api/status')) }; const w = await fetchVoice('Hello. This is my voice.'); if (w) await playBlob(w); out.textContent = 'Roxanne voice is working.'; }
     else if (!('speechSynthesis' in window) || !speechSynthesis.getVoices().length) out.textContent = 'This system has no speech voices installed (Windows Settings > Time & language > Speech).';
-    else { speakSystem('Hello. This is the system voice.'); out.textContent = 'Playing the system voice.'; }
+    else { playSystem('Hello. This is the system voice.'); out.textContent = 'Playing the system voice.'; }
   } catch (e) { out.textContent = `Voice failed: ${e.message}`; } finally { $('voiceTest').disabled = false; }
+};
+$('impBtn').onclick = async () => {
+  const out = $('impOut'); out.textContent = 'Importing… this can take a while for long histories.'; $('impBtn').disabled = true;
+  try {
+    const r = await api('/api/letta/import', { baseUrl: $('impUrl').value.trim(), apiKey: $('impKey').value });
+    out.textContent = r.results.length ? r.results.map((x) => `${x.name}: ${x.blocks} memory blocks, ${x.messages} messages${x.agentFile ? ', agent file saved' : ''}`).join('\n') : 'No agents found on that server.';
+    $('impKey').value = ''; await refreshAgents($('agentSel').value);
+  } catch (e) { out.textContent = `Import failed: ${e.message}`; } finally { $('impBtn').disabled = false; }
 };
 $('syncBtn').onclick = async () => {
   const out = $('syncOut'); out.textContent = 'Syncing…'; $('syncBtn').disabled = true;

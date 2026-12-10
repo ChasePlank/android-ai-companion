@@ -107,10 +107,14 @@
       {
         "from": "../tools/export_roxy_synthesizer.py",
         "to": "voice/tools/export_roxy_synthesizer.py"
+      },
+      {
+        "from": "icons/icon.png",
+        "to": "icon.png"
       }
     ],
     "win": {
-      "icon": "build/icon.ico",
+      "icon": "icons/icon.ico",
       "target": [
         "nsis",
         "portable"

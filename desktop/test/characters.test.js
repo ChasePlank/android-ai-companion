@@ -29,8 +29,9 @@ test('only the base list is shown; nude files are hidden and unserved until unlo
   const base = `http://127.0.0.1:${port}`, H = { 'X-Companion': '1', 'Content-Type': 'application/json' };
   try {
     let m = await (await fetch(base + '/api/models')).json();
-    assert.deepEqual(m.models.map((x) => x.name), CHARACTERS.map((c) => c.name));
-    assert.ok(m.models.every((x) => !/nude|naked|nsfw/i.test(x.file) || x.file === 'fexa_blush_alt_nude.glb'));
+    assert.deepEqual(m.models.map((x) => x.name), CHARACTERS.filter((c) => !c.devOnly).map((c) => c.name)); // Fexa has only a nude model, so she is dev-only
+    assert.ok(m.models.every((x) => !/nude|naked|nsfw/i.test(x.file)));
+    assert.equal((await fetch(base + '/models/fexa_blush_alt_nude.glb')).status, 404);
     assert.equal((await fetch(base + '/models/' + encodeURIComponent('marie_nsfw.glb'))).status, 404);
     assert.equal((await fetch(base + '/models/' + encodeURIComponent('bonfie (1).glb'))).status, 200);
     let c = await (await fetch(base + '/api/characters')).json(); assert.ok(c.characters.every((x) => x.nude === null));
@@ -40,6 +41,7 @@ test('only the base list is shown; nude files are hidden and unserved until unlo
     c = await (await fetch(base + '/api/characters')).json(); assert.equal(c.dev, false); // the settings route cannot switch dev mode on
     assert.equal((await post('/api/dev', { password: 'roxanne' })).status, 403); // case sensitive
     assert.equal((await post('/api/dev', { password: 'Roxanne' })).status, 200);
+    m = await (await fetch(base + '/api/models')).json(); assert.ok(m.models.some((x) => x.name === 'Fexa')); // developer mode reveals Fexa
     // developer mode alone does not reveal the variant; a test level in the Lover range does
     assert.equal((await fetch(base + '/models/marie_nsfw.glb')).status, 404);
     await post('/api/relationship', { name: 'Marie', score: 1000 });

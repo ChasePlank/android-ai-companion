@@ -37,8 +37,8 @@ dialog::backdrop { background:#000a; }
 #nodeList { width:100%; }
 #nodeDlg { position:fixed; left:12px; top:12px; margin:0; background:#1f1b2b; color:inherit; border:1px solid #4a4466; border-radius:10px; z-index:5; }
 
-.msg.typing { opacity: .85; font-style: normal; }
-.msg.typing i { display: inline-block; width: 6px; height: 6px; margin-left: 4px; border-radius: 50%; background: currentColor; animation: typing-dot 1.2s infinite ease-in-out; }
-.msg.typing i:nth-of-type(2) { animation-delay: .2s; }
-.msg.typing i:nth-of-type(3) { animation-delay: .4s; }
+#typingBar { padding: 6px 10px; margin-bottom: 6px; border-radius: 10px; background: var(--panel2, #2a2638); color: var(--dim, #b9b3c9); font-size: 13px; }
+#typingBar i { display: inline-block; width: 6px; height: 6px; margin-left: 4px; border-radius: 50%; background: currentColor; animation: typing-dot 1.2s infinite ease-in-out; }
+#typingBar i:nth-of-type(2) { animation-delay: .2s; }
+#typingBar i:nth-of-type(3) { animation-delay: .4s; }
 @keyframes typing-dot { 0%, 80%, 100% { opacity: .2; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
