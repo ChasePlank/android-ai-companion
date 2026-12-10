@@ -27,13 +27,18 @@ jobs:
         run: |
           python3 -m py_compile tools/fix_editor_callbacks.py
           python3 tools/fix_editor_callbacks.py
-      - name: Bundle Roxanne files and enable private memory sync
-        env:
-          ROXANNE_MEMORY_TOKEN: ${{ secrets.ROXANNE_MEMORY_TOKEN }}
+      - name: Enable private memory sync (files come from the owner's GitHub sign-in, nothing is bundled)
         run: |
-          python3 -m py_compile tools/apply_roxanne_memory.py tools/fetch_roxanne_files.py
+          python3 -m py_compile tools/apply_roxanne_memory.py
           python3 tools/apply_roxanne_memory.py
-          python3 tools/fetch_roxanne_files.py
+      - name: Connect hands-free listening to the phone agent (sync, Hey Roxy)
+        run: |
+          python3 -m py_compile tools/apply_phone_agent.py
+          python3 tools/apply_phone_agent.py
+      - name: Apply relationship scoring, Lover-only variants, locked developer mode, full reset and calibration export
+        run: |
+          python3 -m py_compile tools/apply_relationship_rules.py
+          python3 tools/apply_relationship_rules.py
       - uses: actions/setup-java@v5
         with:
           distribution: oracle

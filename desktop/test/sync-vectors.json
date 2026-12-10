@@ -1,0 +1,112 @@
+{
+ "merge3": [
+  {
+   "name": "both append",
+   "base": "a\nb\n",
+   "local": "a\nb\nL\n",
+   "remote": "a\nb\nR\n",
+   "text": "a\nb\nR\nL\n",
+   "conflicts": 0
+  },
+  {
+   "name": "both append same",
+   "base": "a\nb\n",
+   "local": "a\nb\nX\n",
+   "remote": "a\nb\nX\n",
+   "text": "a\nb\nX\n",
+   "conflicts": 0
+  },
+  {
+   "name": "different line edits",
+   "base": "a\nb\nc\n",
+   "local": "a\nB\nc\n",
+   "remote": "a\nb\nC\n",
+   "text": "a\nB\nC\n",
+   "conflicts": 0
+  },
+  {
+   "name": "same edit",
+   "base": "a\nb\nc\n",
+   "local": "a\nB\nc\n",
+   "remote": "a\nB\nc\n",
+   "text": "a\nB\nc\n",
+   "conflicts": 0
+  },
+  {
+   "name": "conflicting edit",
+   "base": "a\nb\nc\n",
+   "local": "a\nL\nc\n",
+   "remote": "a\nR\nc\n",
+   "text": "a\nR\nL\nc\n",
+   "conflicts": 1
+  },
+  {
+   "name": "delete vs append",
+   "base": "a\nb\n",
+   "local": "a\n",
+   "remote": "a\nb\nR\n",
+   "text": "a\nb\nR\n",
+   "conflicts": 1
+  },
+  {
+   "name": "empty base",
+   "base": "",
+   "local": "x\n",
+   "remote": "y\n",
+   "text": "y\nx\n",
+   "conflicts": 0
+  },
+  {
+   "name": "local append remote early edit",
+   "base": "a\nb\n",
+   "local": "a\nb\nL\n",
+   "remote": "A\nb\n",
+   "text": "A\nb\nL\n",
+   "conflicts": 0
+  },
+  {
+   "name": "no trailing newline",
+   "base": "a\nb",
+   "local": "a\nb\nL",
+   "remote": "A\nb",
+   "text": "A\nb\nL",
+   "conflicts": 0
+  },
+  {
+   "name": "blank lines kept",
+   "base": "a\n\nb\n",
+   "local": "a\n\nb\nL\n",
+   "remote": "a\n\nb\nR\n",
+   "text": "a\n\nb\nR\nL\n",
+   "conflicts": 0
+  },
+  {
+   "name": "insert in middle both",
+   "base": "a\nb\nc\nd\n",
+   "local": "a\nb\nL\nc\nd\n",
+   "remote": "a\nb\nc\nR\nd\n",
+   "text": "a\nb\nL\nc\nR\nd\n",
+   "conflicts": 0
+  }
+ ],
+ "jsonl": [
+  {
+   "name": "union",
+   "a": "{\"id\":\"2\",\"ts\":2}\n{\"id\":\"1\",\"ts\":1}\n",
+   "b": "{\"id\":\"3\",\"ts\":3}\n{\"id\":\"2\",\"ts\":2}\n",
+   "out": "{\"id\":\"1\",\"ts\":1}\n{\"id\":\"2\",\"ts\":2}\n{\"id\":\"3\",\"ts\":3}\n"
+  },
+  {
+   "name": "empty one side",
+   "a": "",
+   "b": "{\"id\":\"1\",\"ts\":1}\n",
+   "out": "{\"id\":\"1\",\"ts\":1}\n"
+  },
+  {
+   "name": "opaque lines",
+   "a": "x\n",
+   "b": "y\nx\n",
+   "out": "x\ny\n"
+  }
+ ]
+}

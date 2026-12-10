@@ -1,0 +1,7 @@
+node_modules/
+dist/
+release/
+assets/letta/*
+!assets/letta/.gitkeep
+voice/data/
+voice/__pycache__/

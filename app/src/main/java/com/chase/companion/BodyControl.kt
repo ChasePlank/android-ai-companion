@@ -1,0 +1,76 @@
+package com.chase.companion
+
+import android.opengl.Matrix
+import com.google.android.filament.utils.ModelViewer
+
+/**
+ * Lets the agent move Roxanne's body in the floating avatar. Replies carry bracket commands ([GESTURE: wave], [MOVE: head nod=10]);
+ * [process] strips and queues them, and [update] (called every frame from the overlay, after the idle animator) writes the joints.
+ * Rules and limits come from the shared rig (see BodyControlCore); the idle animator keeps blinking/gazing when nothing is playing.
+ */
+internal object BodyControl {
+    private val lock = Any()
+    private val player = BodyPlayer()
+    private val applied = HashMap<String, DoubleArray>()
+    private class Joint(val instance: Int, val base: FloatArray, val authored: FloatArray)
+    private var owner: ModelViewer? = null
+    private var joints: Map<String, Joint> = emptyMap()
+    private var lastTime = 0L
+
+    fun isRoxanne(name: String) = name == "Roxanne" || name == "Roxy"
+    /** Extra system-prompt text; empty for other characters. */
+    fun help(name: String): String = if (isRoxanne(name)) "\n\n" + BodyControlCore.describe() else ""
+
+    /** Removes control tags from [reply], queues the movements, and returns the text to show or speak. */
+    fun process(name: String, reply: String): String {
+        if (!isRoxanne(name)) return reply
+        val r = BodyControlCore.parse(reply)
+        if (r.actions.isEmpty() && r.warnings.isEmpty() && r.text == reply.trim()) return reply
+        synchronized(lock) {
+            for (a in r.actions) if (a.type == "reset") player.cancelAll().forEach { pendingRestore.add(it) } else player.request(a)
+        }
+        return r.text.ifEmpty { "…" }
+    }
+    private val pendingRestore = HashSet<String>()
+
+    private fun rotated(m: FloatArray, x: Double, y: Double, z: Double): FloatArray {
+        val out = m.copyOf()
+        if (x != 0.0) Matrix.rotateM(out, 0, x.toFloat(), 1f, 0f, 0f)
+        if (y != 0.0) Matrix.rotateM(out, 0, y.toFloat(), 0f, 1f, 0f)
+        if (z != 0.0) Matrix.rotateM(out, 0, z.toFloat(), 0f, 0f, 1f)
+        return out
+    }
+
+    private fun cache(v: ModelViewer): Map<String, Joint> {
+        val asset = v.asset ?: return emptyMap(); val tm = v.engine.transformManager; val out = HashMap<String, Joint>()
+        val names = RoxanneRigData.limits.keys
+        for (e in asset.entities) {
+            val name = asset.getName(e) ?: continue
+            if (name !in names) continue
+            val inst = tm.getInstance(e); if (inst == 0) continue
+            val base = FloatArray(16).also { tm.getTransform(inst, it) }
+            // The cached transform already contains the calibrated rest offset; undo it to recover the authored transform.
+            val r = BodyControlCore.restOf(name); val a = base.copyOf()
+            if (r[2] != 0.0) Matrix.rotateM(a, 0, (-r[2]).toFloat(), 0f, 0f, 1f)
+            if (r[1] != 0.0) Matrix.rotateM(a, 0, (-r[1]).toFloat(), 0f, 1f, 0f)
+            if (r[0] != 0.0) Matrix.rotateM(a, 0, (-r[0]).toFloat(), 1f, 0f, 0f)
+            out[name] = Joint(inst, base, a)
+        }
+        return out
+    }
+
+    /** Call every frame on the render thread, after the idle animator and before bone matrices are updated. */
+    fun update(v: ModelViewer, time: Long, enabled: Boolean) {
+        if (!enabled) { synchronized(lock) { if (player.running()) player.cancelAll() }; return }
+        synchronized(lock) {
+            if (!player.running() && pendingRestore.isEmpty()) { lastTime = 0L; return }
+            if (owner !== v) { owner = v; joints = cache(v); applied.clear(); player.cancelAll(); lastTime = 0L; pendingRestore.clear(); return }
+            val tm = v.engine.transformManager
+            val dt = if (lastTime == 0L) 0.0 else ((time - lastTime) / 1e9).coerceIn(0.0, 0.5); lastTime = time
+            val tick = player.tick(dt) { applied.toMap() }
+            for ((n, off) in tick.pose) { val j = joints[n] ?: continue; tm.setTransform(j.instance, rotated(j.authored, off[0], off[1], off[2])); applied[n] = off }
+            for (n in tick.released + pendingRestore) { joints[n]?.let { tm.setTransform(it.instance, it.base) }; applied.remove(n) }
+            pendingRestore.clear()
+        }
+    }
+}

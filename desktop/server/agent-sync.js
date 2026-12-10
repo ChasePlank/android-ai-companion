@@ -1,0 +1,41 @@
+// Connects the sync engine to the active agent's files on disk. The repo layout is
+//   companion/<agent>/memory.md            (built-in Roxanne)   or   companion/<agent>/blocks/<label>.md  (imported agent)
+//   companion/<agent>/history/<yyyy-mm>.jsonl
+// Only those exact shapes are ever read from or written to disk, whatever the repo contains.
+import fs from 'node:fs';
+import path from 'node:path';
+import { GitHubRemote, syncAll } from './sync.js';
+
+const MAX_FILE = 1_000_000;
+const PATTERNS = { builtin: /^(memory\.md|history\/\d{4}-\d{2}\.jsonl)$/, imported: /^(blocks\/[A-Za-z0-9_-][A-Za-z0-9._-]*\.md|history\/\d{4}-\d{2}\.jsonl)$/ };
+
+function walk(root, rel = '') {
+  const dir = path.join(root, rel); const out = [];
+  for (const e of fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }) : []) {
+    const r = rel ? `${rel}/${e.name}` : e.name;
+    if (e.isDirectory()) out.push(...walk(root, r)); else if (e.isFile()) out.push(r);
+  }
+  return out;
+}
+
+export function diskAdapter(root, pattern) {
+  const full = (p) => { if (!pattern.test(p)) throw new Error(`Refusing path ${p}`); return path.join(root, p); };
+  return {
+    list: () => walk(root).filter((p) => pattern.test(p)),
+    read: (p) => { try { return fs.readFileSync(full(p), 'utf8'); } catch { return null; } },
+    write: (p, t) => { if (t.length > MAX_FILE) throw new Error(`${p} too large`); const f = full(p); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t); },
+  };
+}
+
+export async function runSync(store, { fetchImpl = fetch, device = 'desktop' } = {}) {
+  const s = store.settings().sync; const token = store.syncToken();
+  if (!s?.repo) throw new Error('Set a sync repo first');
+  if (!token) throw new Error('Add a GitHub token with access to the sync repo first');
+  const { root, key, imported } = store.agentLayout();
+  const pattern = imported ? PATTERNS.imported : PATTERNS.builtin;
+  const remote = new GitHubRemote({ repo: s.repo, token, prefix: `companion/${key}/`, fetchImpl });
+  const list = remote.list.bind(remote); remote.list = async () => (await list()).filter((p) => pattern.test(p));
+  const baseRoot = path.join(root, '.syncbase');
+  const res = await syncAll({ local: diskAdapter(root, pattern), bases: diskAdapter(baseRoot, pattern), remote, device });
+  return { ...res, at: Date.now() };
+}

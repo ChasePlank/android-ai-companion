@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+import { Store } from '../server/store.js';
+import { runSync } from '../server/agent-sync.js';
+
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ras-'));
+
+// Minimal fake of the GitHub endpoints GitHubRemote uses.
+function fakeGitHub() {
+  const files = new Map(); let n = 0;
+  const fetchImpl = async (url, init = {}) => {
+    const u = new URL(url); const m = init.method ?? 'GET'; const dec = decodeURIComponent(u.pathname);
+    if (dec === '/repos/o/r') return new Response(JSON.stringify({ default_branch: 'main' }));
+    if (dec.startsWith('/repos/o/r/git/trees/')) return new Response(JSON.stringify({ tree: [...files.keys()].map((p) => ({ type: 'blob', path: p })) }));
+    const c = /^\/repos\/o\/r\/contents\/(.+)$/.exec(dec); if (!c) return new Response('{}', { status: 404 });
+    const p = c[1];
+    if (m === 'GET') { const f = files.get(p); return f ? new Response(JSON.stringify({ sha: f.sha, content: Buffer.from(f.text).toString('base64') })) : new Response('{}', { status: 404 }); }
+    const b = JSON.parse(init.body); const f = files.get(p);
+    if (f && b.sha !== f.sha) return new Response('{}', { status: 409 });
+    if (!f && b.sha) return new Response('{}', { status: 422 });
+    const sha = `s${++n}`; files.set(p, { sha, text: Buffer.from(b.content, 'base64').toString('utf8') });
+    return new Response(JSON.stringify({ content: { sha } }), { status: 201 });
+  };
+  return { files, fetchImpl };
+}
+const mk = () => new Store({ dataDir: tmp(), assetsDir: tmp(), env: { ROXANNE_MEMORY_TOKEN: 'tok' } });
+
+test('two Stores (phone + desktop stand-ins) sync memory and history', async () => {
+  const gh = fakeGitHub(); const a = mk(), b = mk();
+  for (const s of [a, b]) s.saveSettings({ sync: { enabled: true, repo: 'o/r', auto: true } });
+  await a.addNotes(['likes tea']); a.appendHistory('user', 'hi'); a.appendHistory('assistant', 'hello');
+  await runSync(a, { fetchImpl: gh.fetchImpl });
+  assert.ok(gh.files.has('companion/roxanne/memory.md'));
+  await runSync(b, { fetchImpl: gh.fetchImpl });
+  assert.match(b.memory(), /likes tea/);
+  assert.deepEqual(b.recentHistory().map((m) => m.content), ['hi', 'hello']);
+  await a.addNotes(['a note']); await b.addNotes(['b note']);
+  await runSync(a, { fetchImpl: gh.fetchImpl }); await runSync(b, { fetchImpl: gh.fetchImpl }); await runSync(a, { fetchImpl: gh.fetchImpl });
+  assert.equal(a.memory(), b.memory());
+  assert.match(a.memory(), /a note/); assert.match(a.memory(), /b note/);
+});
+test('hostile remote paths are never written to disk', async () => {
+  const gh = fakeGitHub(); gh.files.set('companion/roxanne/../../evil.md', { sha: 'x', text: 'pwn' }); gh.files.set('companion/roxanne/history/..%2f..%2fx.jsonl', { sha: 'y', text: 'pwn' });
+  const s = mk(); s.saveSettings({ sync: { enabled: true, repo: 'o/r' } });
+  await runSync(s, { fetchImpl: gh.fetchImpl });
+  assert.ok(!fs.existsSync(path.join(s.dir, '..', 'evil.md')));
+});
+test('errors are clear without token or repo', async () => {
+  const s = new Store({ dataDir: tmp(), assetsDir: tmp(), env: {} });
+  await assert.rejects(runSync(s), /token/);
+});
