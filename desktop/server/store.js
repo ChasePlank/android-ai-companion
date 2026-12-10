@@ -129,6 +129,11 @@ export class Store {
     return rows.slice(-n);
   }
 
+  // ---- node calibration, one JSON file per model (see shared/calibration.js) ----
+  calibration(file) { try { return JSON.parse(fs.readFileSync(path.join(this.#p('calibration'), `${encodeURIComponent(file)}.json`), 'utf8')); } catch { return null; } }
+  saveCalibration(file, profile) { fs.mkdirSync(this.#p('calibration'), { recursive: true }); fs.writeFileSync(path.join(this.#p('calibration'), `${encodeURIComponent(file)}.json`), JSON.stringify(profile, null, 2)); }
+  allCalibration() { const d = this.#p('calibration'); const out = {}; if (fs.existsSync(d)) for (const f of fs.readdirSync(d)) { try { out[decodeURIComponent(f.replace(/\.json$/, ''))] = JSON.parse(fs.readFileSync(path.join(d, f), 'utf8')); } catch { /* skip */ } } return out; }
+
   /** Full reset (the lockout punishment): chat history, relationship, dev state, calibration. Memory is kept; agents are disconnected, never deleted. */
   fullReset() {
     const hist = [path.join(this.#p('letta'), 'history')];

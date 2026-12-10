@@ -5,7 +5,7 @@
 <main>
   <section id="stage"><canvas id="view"></canvas><div id="banner" hidden></div></section>
   <aside id="chat">
-    <header><select id="charSel" title="Character"></select><label id="nudeBox" hidden><input type="checkbox" id="nudeChk"> Nude variant</label><span id="state"></span><button id="settingsBtn" title="Settings">⚙</button></header>
+    <header><select id="charSel" title="Character"></select><label id="nudeBox" hidden><input type="checkbox" id="nudeChk"> Nude variant</label><span id="state"></span><button id="nodesBtn" title="Nodes (pose defaults and limits)">Nodes</button><button id="settingsBtn" title="Settings">⚙</button></header>
     <details id="partsBox" hidden><summary>Parts (show or hide meshes)</summary><div id="parts"></div><button type="button" id="partsAll">Show all</button></details>
     <div id="log" role="log" aria-live="polite"></div>
     <div id="approvals"></div>
@@ -14,6 +14,20 @@
       <div class="row"><button id="send" type="submit">Send</button><button id="stop" type="button" hidden>Stop</button><button id="clear" type="button">Clear</button></div></form>
   </aside>
 </main>
+<dialog id="nodeDlg"><div id="nodePanel">
+  <h3>Nodes</h3><small>Set a default pose (fixes the generic T-pose) and the furthest each node may move on each axis, so animations stop clipping into other parts. Limits are per node and per model.</small>
+  <input id="nodeFilter" placeholder="Filter nodes by name" autocomplete="off"><select id="nodeList" size="8"></select>
+  <label>Axis <select id="nodeAxis"><option value="0">Local X</option><option value="1">Local Y</option><option value="2">Local Z</option></select></label>
+  <input type="range" id="nodeSlider" min="-180" max="180" step="1" disabled><div id="nodeInfo" role="status"></div>
+  <div class="row"><button type="button" id="nDef">Set node default</button><button type="button" id="nDefAll">Set all defaults</button></div>
+  <div class="row"><button type="button" id="nMin">Set min</button><button type="button" id="nMax">Set max</button><button type="button" id="nClr">Clear axis limits</button></div>
+  <div class="row"><button type="button" id="nRst">Reset node</button><button type="button" id="nRstAll">Reset all to defaults</button><button type="button" id="nAuth">Authored pose</button></div>
+  <label>Model rotation <select id="oriAxis"><option value="0">X</option><option value="1">Y</option><option value="2">Z</option></select> <input type="range" id="oriSlider" min="-180" max="180" step="1" value="0"></label>
+  <div class="row"><button type="button" id="oriSet">Set orientation default</button></div>
+  <label>Copy from <select id="nodeFrom"></select> <button type="button" id="nCopy">Copy matching nodes</button></label>
+  <div class="row"><button type="button" id="nExp">Export all…</button><button type="button" id="nImp">Import file…</button><input type="file" id="nFile" accept=".json" hidden></div>
+  <div class="row"><button type="button" id="nodeClose">Done</button></div>
+</div></dialog>
 <dialog id="settings"><form method="dialog" id="settingsForm">
   <h3>Settings</h3>
   <label>Agent <select name="activeAgent" id="agentSel"><option value="">Roxanne (built-in)</option></select></label>

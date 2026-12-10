@@ -93,7 +93,8 @@ function paintParts(file) {
 $('partsAll').onclick = async () => { const file = $('modelSel').value; for (const m of viewer.meshes()) viewer.setMeshVisible(m.id, true); hiddenParts = { ...hiddenParts, [file]: [] }; await api('/api/settings', { meshHidden: { [file]: [] } }); paintParts(file); };
 async function showModel(file) {
   try {
-    const r = await viewer.load(`/models/${encodeURIComponent(file)}`);
+    const cal = await api(`/api/calibration?file=${encodeURIComponent(file)}`).catch(() => null);
+    const r = await viewer.load(`/models/${encodeURIComponent(file)}`, cal?.rig, cal?.profile?.orientation);
     hiddenParts = (await api('/api/settings')).meshHidden ?? {};
     for (const id of hiddenParts[file] ?? []) viewer.setMeshVisible(id, false);
     paintParts(file);
@@ -278,3 +279,49 @@ sf.addEventListener('submit', async (e) => {
   status.persona = (await api('/api/status')).persona;
 });
 boot();
+
+// ---- Node calibration screen ----
+const nd = { file: null, nodes: [], profile: null, rig: null };
+const AXN = ['X', 'Y', 'Z'];
+const axisI = () => Number($('nodeAxis').value), selNode = () => $('nodeList').value || null;
+const limitOf = (n, a) => nd.profile?.limits?.[n]?.[a] ?? null;
+function nodeInfo() {
+  const n = selNode(); const sl = $('nodeSlider'); sl.disabled = !n; if (!n) { $('nodeInfo').textContent = 'Select a node.'; return; }
+  const a = axisI(), cur = viewer.current(n), lim = limitOf(n, a), def = nd.profile.defaults[n] ?? nd.rig.rest[n] ?? [0, 0, 0];
+  sl.min = lim ? lim[0] : -180; sl.max = lim ? lim[1] : 180; sl.value = cur[a];
+  $('nodeInfo').textContent = `${n}\nX ${cur[0].toFixed(0)}° · Y ${cur[1].toFixed(0)}° · Z ${cur[2].toFixed(0)}°\n${AXN[a]}: default ${def[a]}°, min ${lim ? lim[0] + '°' : 'not set'}, max ${lim ? lim[1] + '°' : 'not set'}`;
+}
+function fillNodes() {
+  const terms = $('nodeFilter').value.toLowerCase().split(/\s+/).filter(Boolean), keep = selNode(); const l = $('nodeList'); l.length = 0;
+  for (const n of nd.nodes) if (terms.every((t) => n.toLowerCase().includes(t))) l.append(new Option(n + (nd.profile.defaults[n] || nd.profile.limits[n] ? '  ●' : ''), n));
+  if (keep && [...l.options].some((o) => o.value === keep)) l.value = keep; nodeInfo();
+}
+async function nodeCall(body) {
+  try { const r = await api('/api/calibration', { file: nd.file, ...body }); nd.profile = r.profile; nd.rig = r.rig; viewer.setRig(r.rig); fillNodes(); return r; }
+  catch (e) { $('nodeInfo').textContent = e.message; return null; }
+}
+async function openNodes() {
+  nd.file = status.model?.file ?? ROXANNE_RIG.file; const r = await api(`/api/calibration?file=${encodeURIComponent(nd.file)}`);
+  Object.assign(nd, { nodes: viewer.boneNames().filter((n) => r.nodes.includes(n)), profile: r.profile, rig: r.rig }); viewer.setRig(r.rig);
+  const f = $('nodeFrom'); f.length = 0; for (const m of (await api('/api/models')).models) if (m.file !== nd.file) f.append(new Option(m.name, m.file));
+  $('oriAxis').value = '0'; $('oriSlider').value = nd.profile.orientation[0]; $('nodeDlg').show(); fillNodes();
+}
+$('nodesBtn').onclick = () => openNodes().catch((e) => add('err', e.message));
+$('nodeClose').onclick = () => { $('nodeDlg').close(); viewer.applyDefaults(); viewer.setOrientation(nd.profile?.orientation); };
+$('nodeFilter').oninput = fillNodes; $('nodeList').onchange = nodeInfo; $('nodeAxis').onchange = nodeInfo;
+$('nodeSlider').oninput = () => { const n = selNode(); if (!n) return; const c = viewer.current(n); c[axisI()] = Number($('nodeSlider').value); viewer.edit(n, c); nodeInfo(); };
+$('nDef').onclick = () => { const n = selNode(); if (n) nodeCall({ op: 'setDefault', node: n, xyz: viewer.current(n) }); };
+$('nDefAll').onclick = () => nodeCall({ op: 'setDefaults', pose: Object.fromEntries(nd.nodes.filter((n) => viewer.edited[n]).map((n) => [n, viewer.current(n)])) });
+$('nMin').onclick = () => { const n = selNode(); if (n) nodeCall({ op: 'setLimit', node: n, axis: axisI(), min: viewer.current(n)[axisI()] }); };
+$('nMax').onclick = () => { const n = selNode(); if (n) nodeCall({ op: 'setLimit', node: n, axis: axisI(), max: viewer.current(n)[axisI()] }); };
+$('nClr').onclick = () => { const n = selNode(); if (n) nodeCall({ op: 'clearLimit', node: n, axis: axisI() }); };
+$('nRst').onclick = () => { const n = selNode(); if (!n) return; delete viewer.edited[n]; viewer.offsets[n] = [...(nd.profile.defaults[n] ?? nd.rig.rest[n] ?? [0, 0, 0])]; viewer.applyPose(); nodeInfo(); };
+$('nRstAll').onclick = () => { viewer.applyDefaults(); nodeInfo(); };
+$('nAuth').onclick = () => { viewer.authoredPose(); nodeInfo(); };
+$('oriAxis').onchange = () => { $('oriSlider').value = (nd.profile.orientation)[Number($('oriAxis').value)]; };
+$('oriSlider').oninput = () => { const o = [...nd.profile.orientation]; o[Number($('oriAxis').value)] = Number($('oriSlider').value); nd.profile.orientation = o; viewer.setOrientation(o); };
+$('oriSet').onclick = () => nodeCall({ op: 'setOrientation', xyz: nd.profile.orientation });
+$('nCopy').onclick = async () => { const from = $('nodeFrom').value; if (!from) return; const r = await nodeCall({ op: 'transfer', from }); if (r?.transfer) { $('nodeInfo').textContent = `Copied ${r.transfer.matched} nodes. ${r.transfer.unmatched.length} had no match and need setting by hand${r.transfer.unmatched.length ? ': ' + r.transfer.unmatched.slice(0, 12).join(', ') : ''}.`; viewer.applyDefaults(); } };
+$('nExp').onclick = async () => { const j = await api('/api/calibration/export'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(j, null, 2)], { type: 'application/json' })); a.download = 'alongside-calibration.json'; a.click(); };
+$('nImp').onclick = () => $('nFile').click();
+$('nFile').onchange = async () => { const f = $('nFile').files[0]; $('nFile').value = ''; if (!f) return; const r = await fetch('/api/calibration/import', { method: 'POST', headers: { 'X-Companion': '1', 'Content-Type': 'application/json' }, body: await f.text() }).then((x) => x.json()); await openNodes(); $('nodeInfo').textContent = r.error ?? `Imported ${r.imported.length} model profile(s); ${r.skipped.length} skipped (model not installed).`; };

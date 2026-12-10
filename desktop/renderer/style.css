@@ -33,3 +33,6 @@ dialog::backdrop { background:#000a; }
 #charSel { max-width:180px; margin-left:8px; }
 #nudeBox { margin-left:8px; font-size:13px; }
 #partsBox { margin:6px 0; }
+#nodePanel { display:flex; flex-direction:column; gap:6px; width:340px; max-height:80vh; overflow:auto; }
+#nodeList { width:100%; }
+#nodeDlg { position:fixed; left:12px; top:12px; margin:0; background:#1f1b2b; color:inherit; border:1px solid #4a4466; border-radius:10px; z-index:5; }

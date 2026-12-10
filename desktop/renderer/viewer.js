@@ -21,7 +21,7 @@ export class RoxanneViewer {
     this.bones = new Map();            // joint name -> { node, base: Quaternion }
     this.offsets = {};                 // joint name -> [x,y,z] currently applied
     this.player = new AnimationPlayer(rig, () => this.offsets);
-    this.speaking = false; this.model = null; this.clock = new THREE.Clock(); this.t = 0;
+    this.edited = {}; this.speaking = false; this.model = null; this.clock = new THREE.Clock(); this.t = 0;
     this.nextBlink = 2; this.blinkT = -1;
     addEventListener('resize', () => this.resize()); this.resize();
     this.renderer.setAnimationLoop(() => this.frame());
@@ -42,14 +42,13 @@ export class RoxanneViewer {
     return out;
   }
   setMeshVisible(id, on) { this.model?.traverse((o) => { if (o.isMesh && o.userData.partId === id) o.visible = !!on; }); }
-  async load(url) {
-    this.unload();
+  async load(url, rigData, orientation) {
+    this.unload(); if (rigData) this.setRig(rigData); this.edited = {};
     const gltf = await new GLTFLoader().loadAsync(url);
-    this.model = gltf.scene; this.scene.add(this.model); this.meshes(); // assigns part ids
+    this.model = gltf.scene; this.scene.add(this.model); this.meshes(); this.setOrientation(orientation); // assigns part ids
     this.model.traverse((o) => { if (o.name && !this.bones.has(o.name)) this.bones.set(o.name, { node: o, base: o.quaternion.clone() }); });
     const missing = [...Object.keys(this.rig.rest), ...Object.keys(this.rig.limits)].filter((n) => !this.bones.has(n));
-    for (const n of Object.keys(this.rig.rest)) this.offsets[n] = [...this.rig.rest[n]];
-    this.applyPose();
+    this.applyDefaults();
     this.model.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(this.model); const size = box.getSize(new THREE.Vector3()); const c = box.getCenter(new THREE.Vector3());
     const dist = (Math.max(size.x, size.y, size.z) / 2) / Math.tan((this.camera.fov / 2) * RAD) * 1.25;
@@ -57,6 +56,15 @@ export class RoxanneViewer {
     this.controls.update();
     return { missing, bones: this.bones.size };
   }
+  setRig(rig) { this.rig = rig; this.player.rig = rig; }
+  setOrientation(xyz) { if (this.model) this.model.rotation.set(...(xyz ?? [0, 0, 0]).map((d) => d * RAD)); }
+  boneNames() { return [...this.bones.keys()].sort(); }
+  /** Every node to its saved default (the rig's rest), the rest of the model untouched. */
+  applyDefaults() { for (const n of this.bones.keys()) this.offsets[n] = [...(this.rig.rest[n] ?? [0, 0, 0])]; this.edited = {}; this.applyPose(); }
+  /** Every node to the pose the file was authored in, ignoring saved defaults (for inspection). */
+  authoredPose() { for (const n of this.bones.keys()) this.offsets[n] = [0, 0, 0]; this.edited = {}; this.applyPose(); }
+  edit(node, xyz) { this.edited[node] = [...xyz]; this.offsets[node] = [...xyz]; this.applyPose(); }
+  current(node) { return [...(this.edited[node] ?? this.offsets[node] ?? this.rig.rest[node] ?? [0, 0, 0])]; }
   #apply(name, xyz) {
     const b = this.bones.get(name); if (!b) return;
     const q = b.base.clone();
@@ -92,6 +100,7 @@ export class RoxanneViewer {
       for (const n of released) this.offsets[n] = [...restOf(this.rig, n)];
       Object.assign(this.offsets, pose);
       this.#idle(dt);
+      for (const [n, xyz] of Object.entries(this.edited)) this.offsets[n] = xyz;
       this.applyPose();
     }
     this.controls.update(); this.renderer.render(this.scene, this.camera);
