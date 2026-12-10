@@ -32,7 +32,7 @@ import java.util.concurrent.Executors
 import kotlin.math.*
 
 class AlongsideActivity : Activity() {
-    private val files = CharacterCatalog.files
+    private val files = CharacterCatalog.files.map { CharacterCatalog.assetPath(it) }
     private val names = CharacterCatalog.names
     private val appPrefs by lazy { getSharedPreferences("alongside_ui_v1", MODE_PRIVATE) }
     private val calibrationPrefs by lazy { getSharedPreferences("model_node_calibration_v1", MODE_PRIVATE) }
@@ -155,7 +155,7 @@ class AlongsideActivity : Activity() {
                 button(panel, "Chat") { navigate("Chat") }; toggle(panel, "Live animations", appPrefs.getBoolean(per("live"), true)) { v -> appPrefs.edit().putBoolean(per("live"), v).apply(); model { restoreNodes() } }
                 listOf("Node Control", "Animation Test", "Toggles", "Voice Test", "Defaults").forEach { title -> button(panel, title) { navigate(title) } }
                 button(panel, "Change character") { stopRequest(); intent.removeExtra("character"); intent.removeExtra("page"); recreate() }
-                details("Model details", "${CharacterCatalog.activeFile(this, character)}\n${entities.size} editable transforms. ${viewer?.animator?.animationCount ?: 0} embedded clips.\nLive animation requires character-specific mapped channels. Node controls pause live animation.")
+                details("Model details", "${CharacterCatalog.assetPath(CharacterCatalog.activeFile(this, character))}\n${entities.size} editable transforms. ${viewer?.animator?.animationCount ?: 0} embedded clips.\nLive animation requires character-specific mapped channels. Node controls pause live animation.")
             }
             "Node Control", "Defaults" -> nodePage()
             "Animation Test" -> animationPage()
@@ -247,7 +247,7 @@ class AlongsideActivity : Activity() {
         button(panel, "Turn developer mode off") { DevMode.off(this); afterRelationshipChange() }
     }
     private fun afterRelationshipChange() { val changed = CharacterCatalog.enforceAll(this); if (changed && character >= 0) model { loadModel() }; renderPage() }
-    private fun chatFile() = AtomicFile(File(filesDir, "chat-${files[character]}.json"))
+    private fun chatFile() = AtomicFile(File(filesDir, "chat-${files[character].replace('/', '_')}.json"))
     private fun readHistory() { try { val f = chatFile(); history = if (f.baseFile.exists()) JSONArray(f.openRead().bufferedReader().use { it.readText() }) else JSONArray() } catch (e: Exception) { historyError = "History could not be read; it will not be overwritten. ${e.message}"; history = JSONArray() } }
     private fun writeHistory() { check(historyError == null) { historyError ?: "History unavailable" }; val f = chatFile(); val out = f.startWrite(); try { out.write(history.toString().toByteArray(Charsets.UTF_8)); f.finishWrite(out) } catch (e: Exception) { f.failWrite(out); throw e } }
     private fun chatPage() {
@@ -309,7 +309,7 @@ class AlongsideActivity : Activity() {
     private fun loadModel() {
         CharacterCatalog.enforce(this, character)
         val v = viewer ?: return; val ticket = ++generation; ready = false; loading = false; clip = -1; stopSpeech(); profile = JSONObject(); profileKey = ""; orientation = FloatArray(3); entities.clear(); bases.clear(); offsets.clear(); orbit?.let { it.jumpToBookmark(it.homeBookmark) }; renderPage(); status.text = "Loading ${names[character]}…"
-        val modelFile = CharacterCatalog.activeFile(this, character); Thread { try { val bytes = assets.open(modelFile).use { it.readBytes() }; val digest = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 255) }; val buffer = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()); buffer.put(bytes).flip(); runOnUiThread { if (alive && generation == ticket && viewer === v) safe {
+        val modelFile = CharacterCatalog.assetPath(CharacterCatalog.activeFile(this, character)); Thread { try { val bytes = assets.open(modelFile).use { it.readBytes() }; val digest = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 255) }; val buffer = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()); buffer.put(bytes).flip(); runOnUiThread { if (alive && generation == ticket && viewer === v) safe {
             v.loadModelGlb(buffer); source = buffer; v.transformToUnitCube(); val asset = v.asset ?: error("Model load failed"); val tm = v.engine.transformManager; rootBase = FloatArray(16).also { tm.getTransform(tm.getInstance(asset.root), it) }; val center = asset.boundingBox.center; pivot = FloatArray(4).also { Matrix.multiplyMV(it, 0, rootBase, 0, floatArrayOf(center[0], center[1], center[2], 1f), 0) }
             asset.entities.forEachIndexed { i, entity -> val instance = tm.getInstance(entity); if (instance != 0 && entity != asset.root) { val key = "$i:${asset.getName(entity) ?: "Unnamed node"}"; entities[key] = entity; bases[key] = FloatArray(16).also { tm.getTransform(instance, it) }; offsets[key] = FloatArray(3) } }
             val layout = MessageDigest.getInstance("SHA-256").digest(entities.keys.joinToString("|").toByteArray()).joinToString("") { "%02x".format(it.toInt() and 255) }; profileKey = "v1:$modelFile:$digest:$layout"; profile = JSONObject(calibrationPrefs.getString(profileKey, "{}") ?: "{}"); seedRoxanne(); orientation = vector(profile.optJSONArray("orientation")); applyOrientation(); restoreNodes(); val rm = v.engine.renderableManager; entities.forEach { (key, entity) -> val instance = rm.getInstance(entity); if (instance != 0) rm.setLayerMask(instance, 255, if (section("hidden").optBoolean(key, false)) 0 else 1) }; brightness = appPrefs.getFloat(per("brightness"), if (character == 2) 4f else 1f); applyLighting(); loading = true; status.text = "Loading textures…"

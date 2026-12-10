@@ -9,6 +9,8 @@ internal object CharacterCatalog {
     val names = listOf("Roxanne", "Fexa", "Loona", "Bonfie", "Chiku", "Fredina", "Glamrock Chica", "Diane Foxington", "Marie")
     val files = listOf("roxanne_wolf_security_breach.glb", "fexa_blush_alt_nude.glb", "loona.glb", "bonfie (1).glb", "classic_chiku.glb", "fredina_cally3d.glb", "glamrock_chica.glb", "km_diane_foxington_bikini_2.glb", "marie_blender.glb")
     val variants: List<String?> = listOf(null, null, null, "bonfie_nsfw_blender.glb", "chiku_nude.glb", "fredina_nude_fnia.glb", null, null, "marie_nsfw.glb")
+    /** Roxanne, Fexa and Loona sit in assets/; every other model is staged by tools/prepare_node_variants.py into assets/inspection/. */
+    fun assetPath(file: String) = if (file in files.take(3)) file else "inspection/$file"
     /** Every file the build must bundle. */
     val bundled: List<String> get() = files + variants.filterNotNull()
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("alongside_variant_v1", Context.MODE_PRIVATE)
