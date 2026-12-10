@@ -20,7 +20,7 @@ import javax.crypto.spec.GCMParameterSpec
  */
 internal object OwnerAuth {
     const val OWNER = "ChasePlank"
-    const val CLIENT_ID = ""
+    const val CLIENT_ID = "Ov23li2Dq51mPcFQtIDf"
     private const val SCOPES = "repo read:user"
     private const val REPO = "ChasePlank/roxanne-memory"
     private const val ALIAS = "owner_auth_key"
