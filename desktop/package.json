@@ -23,7 +23,7 @@
   },
   "build": {
     "appId": "com.chase.companion.desktop",
-    "productName": "Roxanne Companion",
+    "productName": "Alongside",
     "files": [
       "electron/**",
       "server/**",

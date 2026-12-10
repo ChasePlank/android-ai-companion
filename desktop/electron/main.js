@@ -15,6 +15,9 @@ if (!app.requestSingleInstanceLock()) app.quit();
 let win;
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 
+// The app is now called Alongside; keep reading the data folder earlier builds created.
+app.setPath('userData', path.join(app.getPath('appData'), 'Roxanne Companion'));
+
 app.whenReady().then(async () => {
   const store = new Store({
     dataDir: app.getPath('userData'),
@@ -28,7 +31,7 @@ app.whenReady().then(async () => {
   });
   const origin = `http://127.0.0.1:${port}`;
   win = new BrowserWindow({
-    width: 1200, height: 800, backgroundColor: '#14121a', title: 'Roxanne Companion',
+    width: 1200, height: 800, backgroundColor: '#14121a', title: 'Alongside',
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
   });
   win.setMenuBarVisibility(false);

@@ -1,4 +1,4 @@
-# Roxanne Companion — desktop (Windows)
+# Alongside — desktop (Windows)
 
 Windows build of the Alongside companion. It loads the same `roxanne_wolf_security_breach.glb`, uses the same
 Letta persona and memory files, and lets the agent move the model. One codebase, two ways to run:
