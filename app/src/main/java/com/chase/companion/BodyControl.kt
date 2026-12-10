@@ -19,13 +19,19 @@ internal object BodyControl {
 
     fun isRoxanne(name: String) = name == "Roxanne" || name == "Roxy"
     /** Extra system-prompt text; empty for other characters. */
-    fun help(name: String): String = if (isRoxanne(name)) "\n\n" + BodyControlCore.describe() else ""
+    fun help(name: String): String = if (isRoxanne(name)) "\n\n" + BodyControlCore.describe() + "\nYou can change the scene behind you with [BACKGROUND: name] (theme default, night, sunset, meadow, studio, white, black, or an image the user imported) when it fits the mood or the user asks." else ""
 
     /** Removes control tags from [reply], queues the movements, and returns the text to show or speak. */
     fun process(name: String, reply: String): String {
         if (!isRoxanne(name)) return reply
+        val backgroundTag = Regex("\\[BACKGROUND\\b:?\\s*([^\\]\\n]*)\\]", RegexOption.IGNORE_CASE)
+        backgroundTag.findAll(reply).forEach { PhoneBackground.fromAgent(it.groupValues[1].trim()) }
+        val cleaned = backgroundTag.replace(reply, "").replace(Regex("[ \\t]+\\n"), "\n").trim()
+        return processBody(cleaned, reply)
+    }
+    private fun processBody(reply: String, original: String): String {
         val r = BodyControlCore.parse(reply)
-        if (r.actions.isEmpty() && r.warnings.isEmpty() && r.text == reply.trim()) return reply
+        if (r.actions.isEmpty() && r.warnings.isEmpty() && r.text == reply.trim()) return if (reply == original) reply else reply.ifEmpty { "…" }
         synchronized(lock) {
             for (a in r.actions) if (a.type == "reset") player.cancelAll().forEach { pendingRestore.add(it) } else player.request(a)
         }

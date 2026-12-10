@@ -12,7 +12,7 @@ def edit(name, old, new):
 # 1. Unlock rule: Lover only. Developer mode no longer bypasses it; only a developer test level (an override score) can.
 edit('CharacterCatalog.kt',
      'return eligible(name,p.getBoolean("dev_enabled",false),p.getBoolean("dev_access_blocked",false),p.getInt("relationship_real:${name.removePrefix("naked ")}",100))',
-     'return eligible(name,false,false,Relationship.effective(c,name.removePrefix("naked ")).toInt())')
+     'if (name == "Fexa") return DevMode.enabled(c)\n        return eligible(name,false,false,Relationship.effective(c,name.removePrefix("naked ")).toInt())')
 
 # 2. Developer mode: password, five wrong tries lock it until a full reset, test level, reset, export.
 p = ROOT / 'TestingFeatures.kt'; s = p.read_text()
