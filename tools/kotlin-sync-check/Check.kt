@@ -35,6 +35,10 @@ fun main(args: Array<String>) {
         val r = AgentSyncCore.mergeJsonl(v["a"] as String, v["b"] as String, parse)
         if (r != v["out"]) { bad++; println("FAIL jsonl ${v["name"]}: got ${r.replace("\n", "\\n")}") }
     }
+    for (v in root["newest"] ?: emptyList()) { n++
+        val r = AgentSyncCore.newestWins(v["local"] as String, v["remote"] as String)
+        if (r != v["out"]) { bad++; println("FAIL newest ${v["name"]}: got $r") }
+    }
     // two devices converge
     class Mem(val m: MutableMap<String, String> = sortedMapOf()) : AgentSyncCore.Files { override fun list() = m.keys.toList(); override fun read(path: String) = m[path]; override fun write(path: String, text: String) { m[path] = text } }
     val rem = Mem(); val remote = object : AgentSyncCore.Remote { override fun list() = rem.list(); override fun get(path: String) = rem.read(path); override fun put(path: String, text: String, message: String) = rem.write(path, text) }

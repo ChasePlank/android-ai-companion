@@ -103,6 +103,12 @@ internal object AgentSync {
                         files += r.files; pushed += r.pushed; pulled += r.pulled; conflicts += r.conflicts
                         if (a != null) prefs(app).edit().putStringSet("agents", (prefs(app).getStringSet("agents", emptySet())!! + a)).apply()
                     }
+                    // Node calibration is shared by every agent and both devices (newest edit wins).
+                    try { CalibrationShare.export(app) } catch (e: Exception) { }
+                    val sr = CalibrationShare.root(app); val sp = CalibrationShare.sharedPattern
+                    val cal = AgentSyncCore.syncAll(Disk(sr, sp), Disk(File(sr, ".syncbase"), sp), Gh(repo, t, "companion/_shared/", sp), "phone", parse)
+                    files += cal.files; pushed += cal.pushed; pulled += cal.pulled
+                    CalibrationShare.load(app)
                     "Synced $files files ($pushed sent, $pulled received" + (if (conflicts > 0) ", $conflicts overlapping edits kept both ways" else "") + ")"
                 }
             } catch (e: Exception) { "Sync failed: " + (e.message ?: e.javaClass.simpleName).replace(Regex("(ghp_|github_pat_)\\w+"), "***") }
@@ -118,6 +124,7 @@ internal object AgentSync {
         val app = c.applicationContext
         if (observer != null) return
         File(app.filesDir, "letta/history").mkdirs()
+        CalibrationShare.load(app)
         val watch = object : FileObserver(File(app.filesDir, "letta"), CLOSE_WRITE or MOVED_TO) {
             override fun onEvent(event: Int, path: String?) { if (path == "memory.md") main.post { schedule(app, 5000) } }
         }

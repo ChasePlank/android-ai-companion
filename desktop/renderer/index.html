@@ -31,9 +31,6 @@
 <dialog id="settings"><form method="dialog" id="settingsForm">
   <h3>Settings</h3>
   <label>Agent <select name="activeAgent" id="agentSel"><option value="">Roxanne (built-in)</option></select></label>
-  <div id="modeRow" hidden><label>Runs on <select id="modeSel"><option value="local">Local model</option><option value="cloud">Letta cloud (synced automatically)</option></select></label>
-    <label>Letta API key <input type="password" id="modeKey" autocomplete="off" placeholder="only needed for cloud"></label>
-    <div id="modeOut" role="status"></div><div id="conflicts"></div></div>
   <label>Brain <select name="provider"><option value="openai">Local / OpenAI-compatible model</option><option value="letta">Letta agent</option></select></label>
   <fieldset data-for="openai"><legend>Model server</legend>
     <label>Base URL <input name="openai.baseUrl"></label><label>Model <select name="openai.model" id="llmSel"></select> <button type="button" id="llmRefresh">Find models</button></label><small id="llmOut"></small><label>Context window (tokens) <input name="openai.numCtx" type="number" min="512" step="512"></label><label>API key (optional) <input name="openai.apiKey" type="password"></label></fieldset>
@@ -55,8 +52,10 @@
   <fieldset><legend>Reset</legend><button type="button" id="fullReset">Full reset…</button>
     <small>Wipes chat history, relationship levels and node calibration, and disconnects Letta agents and GitHub. Her memory and your Letta agents are kept.</small></fieldset>
   <fieldset><legend>Import agents from Letta</legend>
-    <label>Server URL <input id="impUrl" value="https://api.letta.com"></label><label>API key (used once, not saved) <input id="impKey" type="password" autocomplete="off"></label>
-    <div class="row"><button type="button" id="impBtn">Import all agents</button></div><div id="impOut" role="status"></div></fieldset>
+    <label>Server URL <input id="impUrl" value="http://localhost:8283"></label><label>API key (used once, not saved) <input id="impKey" type="password" autocomplete="off"></label>
+    <div class="row"><button type="button" id="impBtn">Import all agents from server</button></div>
+    <label>Or an exported agent file (.af) <input type="file" id="impFile" accept=".af,.json"></label><div class="row"><button type="button" id="impFileBtn">Import agent file</button></div><div id="impOut" role="status"></div>
+    <small>Letta Cloud is not used. Point this at a Letta server you run, or import an exported agent file.</small></fieldset>
   <fieldset><legend>Agent tools (local model only)</legend>
     <label><input type="checkbox" name="tools.enabled"> Let the agent use tools</label>
     <label>Folders it may read (one absolute path per line) <textarea id="roots" rows="3" placeholder="C:\Users\you\code"></textarea></label>

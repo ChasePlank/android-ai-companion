@@ -18,9 +18,16 @@ internal object BodyControlCore {
 
     fun restOf(node: String): DoubleArray = RoxanneRigData.rest[node] ?: doubleArrayOf(0.0, 0.0, 0.0)
 
+    /** Per-node limits from the shared calibration profile (6 numbers, NaN where an axis has no saved limit). Empty = the built-in limits. */
+    @Volatile var limitOverrides: Map<String, DoubleArray> = emptyMap()
+
     fun clampOffset(node: String, xyz: DoubleArray): DoubleArray? {
         val lim = RoxanneRigData.limits[node] ?: return null
-        return DoubleArray(3) { i -> clamp(if (xyz[i].isFinite()) xyz[i] else 0.0, lim[2 * i], lim[2 * i + 1]) }
+        val ov = limitOverrides[node]
+        return DoubleArray(3) { i ->
+            val lo = ov?.get(2 * i)?.takeIf { !it.isNaN() } ?: lim[2 * i]; val hi = ov?.get(2 * i + 1)?.takeIf { !it.isNaN() } ?: lim[2 * i + 1]
+            clamp(if (xyz[i].isFinite()) xyz[i] else 0.0, lo, hi)
+        }
     }
 
     fun resolveNode(name: String): String? {

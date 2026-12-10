@@ -130,12 +130,18 @@ object AgentSyncCore {
         return if (sorted.isEmpty()) "" else sorted.joinToString("\n") { it.raw } + "\n"
     }
 
+    private val stampRe = Regex("\"updatedAt\"\\s*:\\s*(\\d+)")
+    private fun stamp(t: String): Long = stampRe.find(t)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+    /** Whole-file "newest edit wins" for small JSON files such as calibration profiles. Ties keep the remote copy. */
+    fun newestWins(local: String, remote: String): String = if (stamp(local) > stamp(remote)) local else remote
+
     /** Decides the merged content of one file. Missing files are null. Returns null when the file is missing on both sides. */
-    fun resolve(base: String?, local: String?, remote: String?, jsonl: Boolean, parse: (String) -> Pair<String, Double>?): MergeResult? {
+    fun resolve(base: String?, local: String?, remote: String?, jsonl: Boolean, parse: (String) -> Pair<String, Double>?, newest: Boolean = false): MergeResult? {
         if (local == remote) return local?.let { MergeResult(it, 0) }
         if (local == null) return MergeResult(remote!!, 0)
         if (remote == null) return MergeResult(local, 0)
         if (jsonl) return MergeResult(mergeJsonl(remote, local, parse), 0)
+        if (newest) return MergeResult(newestWins(local, remote), 0)
         if (local == base) return MergeResult(remote, 0)
         if (remote == base) return MergeResult(local, 0)
         return merge3(base ?: "", remote, local)
@@ -159,7 +165,7 @@ object AgentSyncCore {
                 val rem = if (p in remotePaths || attempt > 0) remote.get(p) else null
                 val loc = local.read(p)
                 val base = bases.read(p)
-                val r = resolve(base, loc, rem, jsonl, parse) ?: break
+                val r = resolve(base, loc, rem, jsonl, parse, p.endsWith(".json")) ?: break
                 try {
                     if (r.text != rem) remote.put(p, r.text, "sync $p from $device")
                     if (r.text != loc) { local.write(p, r.text); rep.pulled++ }

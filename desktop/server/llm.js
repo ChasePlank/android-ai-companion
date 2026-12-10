@@ -95,10 +95,9 @@ export { stripThink };
 export const DEFAULT_SETTINGS = {
   provider: 'openai',
   openai: { baseUrl: 'http://127.0.0.1:11434/v1', model: 'qwen3:9b', apiKey: '', maxTokens: 400, numCtx: 32768, ollama: 'auto' },
-  letta: { baseUrl: 'https://api.letta.com', apiKey: '', agentId: '' },
+  letta: { baseUrl: 'http://localhost:8283', apiKey: '', agentId: '' },
   memoryToken: '',
   activeModel: '',
-  agentModes: {},
   meshHidden: {},
   dev: { enabled: false, fails: 0, locked: false },
   devOverride: { on: false, scores: {} },

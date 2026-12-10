@@ -108,5 +108,31 @@
    "b": "y\nx\n",
    "out": "x\ny\n"
   }
+ ],
+ "newest": [
+  {
+   "name": "local newer",
+   "local": "{\"updatedAt\": 20, \"a\": 1}",
+   "remote": "{\"updatedAt\": 10}",
+   "out": "{\"updatedAt\": 20, \"a\": 1}"
+  },
+  {
+   "name": "remote newer",
+   "local": "{\"updatedAt\": 5}",
+   "remote": "{\"updatedAt\": 9, \"b\": 2}",
+   "out": "{\"updatedAt\": 9, \"b\": 2}"
+  },
+  {
+   "name": "tie keeps remote",
+   "local": "{\"updatedAt\":7,\"x\":1}",
+   "remote": "{\"updatedAt\":7,\"x\":2}",
+   "out": "{\"updatedAt\":7,\"x\":2}"
+  },
+  {
+   "name": "missing stamp loses",
+   "local": "{\"x\":1}",
+   "remote": "{\"updatedAt\":1}",
+   "out": "{\"updatedAt\":1}"
+  }
  ]
 }

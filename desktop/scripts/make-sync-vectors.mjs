@@ -1,5 +1,5 @@
 // Regenerates test/sync-vectors.json from the JS engine. The Kotlin port is tested against the same file.
-import { merge3, mergeJsonl } from '../server/sync.js';
+import { merge3, mergeJsonl, newestWins } from '../server/sync.js';
 import { writeFileSync } from 'node:fs';
 const m = [
   ['both append', 'a\nb\n', 'a\nb\nL\n', 'a\nb\nR\n'],
@@ -19,5 +19,11 @@ const j = [
   ['empty one side', '', '{"id":"1","ts":1}\n'],
   ['opaque lines', 'x\n', 'y\nx\n'],
 ].map(([name, a, b]) => ({ name, a, b, out: mergeJsonl(a, b) }));
-writeFileSync(new URL('../test/sync-vectors.json', import.meta.url), JSON.stringify({ merge3: m, jsonl: j }, null, 1) + '\n');
+const w = [
+  ['local newer', '{"updatedAt": 20, "a": 1}', '{"updatedAt": 10}'],
+  ['remote newer', '{"updatedAt": 5}', '{"updatedAt": 9, "b": 2}'],
+  ['tie keeps remote', '{"updatedAt":7,"x":1}', '{"updatedAt":7,"x":2}'],
+  ['missing stamp loses', '{"x":1}', '{"updatedAt":1}'],
+].map(([name, local, remote]) => ({ name, local, remote, out: newestWins(local, remote).text }));
+writeFileSync(new URL('../test/sync-vectors.json', import.meta.url), JSON.stringify({ merge3: m, jsonl: j, newest: w }, null, 1) + '\n');
 console.log(m.length, 'merge vectors,', j.length, 'jsonl vectors');

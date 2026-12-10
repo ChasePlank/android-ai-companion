@@ -50,3 +50,16 @@ test('errors are clear without token or repo', async () => {
   const s = new Store({ dataDir: tmp(), assetsDir: tmp(), env: {} });
   await assert.rejects(runSync(s), /token/);
 });
+
+test('calibration profiles are shared between devices, newest edit wins', async () => {
+  const gh = fakeGitHub(); const a = mk(), b = mk();
+  for (const s of [a, b]) s.saveSettings({ sync: { enabled: true, repo: 'o/r', auto: true } });
+  a.saveCalibration('roxanne_wolf_security_breach.glb', { defaults: { Head_jnt_06: [0, 10, 0] }, limits: {}, orientation: [0, 0, 0] });
+  await runSync(a, { fetchImpl: gh.fetchImpl }); await runSync(b, { fetchImpl: gh.fetchImpl });
+  assert.deepEqual(b.calibration('roxanne_wolf_security_breach.glb').defaults.Head_jnt_06, [0, 10, 0]);
+  await new Promise((r) => setTimeout(r, 5));
+  b.saveCalibration('roxanne_wolf_security_breach.glb', { defaults: { Head_jnt_06: [0, 20, 0] }, limits: { Head_jnt_06: [null, [-5, 5], null] }, orientation: [0, 0, 0] });
+  await runSync(b, { fetchImpl: gh.fetchImpl }); await runSync(a, { fetchImpl: gh.fetchImpl });
+  assert.deepEqual(a.calibration('roxanne_wolf_security_breach.glb').defaults.Head_jnt_06, [0, 20, 0]);
+  assert.ok(gh.files.has('companion/_shared/calibration/roxanne_wolf_security_breach.glb.json'));
+});

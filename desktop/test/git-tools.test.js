@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { createTools, ApprovalQueue } from '../server/tools.js';
 
 function setup() {
+  delete process.env.GITHUB_TOKEN;
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gt-')));
   const repo = path.join(root, 'proj');
   const g = (...a) => execFileSync('git', a, { cwd: repo, encoding: 'utf8' });

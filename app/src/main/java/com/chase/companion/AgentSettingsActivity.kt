@@ -25,6 +25,7 @@ import android.view.View
 class AgentSettingsActivity : Activity() {
     private lateinit var syncStatus: TextView
     private lateinit var folders: TextView
+    private var importOut: TextView? = null
     private val panel get() = (findViewById<ScrollView>(1)).getChildAt(0) as LinearLayout
 
     override fun onCreate(state: Bundle?) {
@@ -84,6 +85,17 @@ class AgentSettingsActivity : Activity() {
         })
         note("Imported Letta agents appear here after you import them on the desktop, turn on sync there, and tap Sync now below.")
 
+        h("Import Letta agents")
+        var impUrl = "http://"; var impKey = ""
+        field("Letta server URL (one you run, e.g. http://192.168.1.5:8283)", impUrl) { impUrl = it }
+        field("Server key (used once, not saved)", "", true) { impKey = it }
+        val impOut = TextView(this); p.addView(impOut)
+        fun report(r: Result<List<LettaImport.Imported>>) { runOnUiThread { impOut.text = r.fold({ l -> l.joinToString("\n") { "${it.name}: ${it.blocks} memory blocks" }.ifEmpty { "No agents found." } + "\nPick it under Agent, then Sync now." }, { "Import failed: ${it.message}" }) } }
+        button("Import all agents from the server") { currentFocus?.clearFocus(); impOut.text = "Importing…"; val u = impUrl; val k = impKey; Thread { report(runCatching { LettaImport.fromServer(this, u, k) }) }.start() }
+        button("Import an exported agent file (.af)") { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 12) }
+        note("Letta Cloud is not used. Imported agents get the same folder layout as on the desktop and sync with it.")
+        importOut = impOut
+
         h("Sync with desktop")
         p.addView(Switch(this).apply { text = "Keep memory and chat history in sync"; isChecked = AgentSync.enabled(this@AgentSettingsActivity)
             setOnCheckedChangeListener { _, on -> AgentSync.prefs(this@AgentSettingsActivity).edit().putBoolean("enabled", on).apply() } })
@@ -97,11 +109,11 @@ class AgentSettingsActivity : Activity() {
         field("Model name", AgentBrain.model(this)) { if (it.isNotEmpty()) AgentBrain.prefs(this).edit().putString("model", it).apply() }
         field("API key (optional)", "", true) { if (it.isNotEmpty()) AgentBrain.prefs(this).edit().putString("apiKey", it).apply() }
 
-        h("Tools (read-only on the phone)")
+        h("Tools (changes ask you first; no shell on the phone)")
         p.addView(Switch(this).apply { text = "Let the agent use tools"; isChecked = AgentBrain.toolsEnabled(this@AgentSettingsActivity)
             setOnCheckedChangeListener { _, on -> AgentBrain.prefs(this@AgentSettingsActivity).edit().putBoolean("tools", on).apply() } })
         folders = TextView(this); p.addView(folders); refreshFolders()
-        button("Share a folder with the agent") { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), 11) }
+        button("Share a folder with the agent") { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), 11) }
         button("Stop sharing all folders") { AgentBrain.prefs(this).edit().remove("trees").apply(); refreshFolders() }
         field("GitHub token for reading repos (optional)", "", true) { if (it.isNotEmpty()) AgentBrain.prefs(this).edit().putString("githubToken", it).apply() }
         note("The phone agent can browse shared folders and read GitHub. It can't change files or run commands here; do coding edits and commits from the desktop app, where each one asks for approval.")
@@ -120,7 +132,9 @@ class AgentSettingsActivity : Activity() {
     @Deprecated("fine for a settings screen") override fun onActivityResult(rc: Int, res: Int, data: Intent?) {
         super.onActivityResult(rc, res, data)
         val u = data?.data ?: return
-        if (rc == 11 && res == RESULT_OK) { contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (rc == 12 && res == RESULT_OK) { importOut?.text = "Importing…"; Thread { val r = runCatching { LettaImport.fromFile(this, contentResolver.openInputStream(u)!!.use { it.readBytes().take(30_000_000).toByteArray().toString(Charsets.UTF_8) }) }
+            runOnUiThread { importOut?.text = r.fold({ l -> l.joinToString("\n") { "${it.name}: ${it.blocks} memory blocks" } + "\nPick it under Agent, then Sync now." }, { "Import failed: ${it.message}" }) } }.start(); return }
+        if (rc == 11 && res == RESULT_OK) { contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
             AgentBrain.prefs(this).edit().putStringSet("trees", AgentBrain.trees(this).toSet() + u.toString()).apply(); refreshFolders() }
     }
 }

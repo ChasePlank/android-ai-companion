@@ -81,12 +81,17 @@ export function mergeJsonl(aText, bText) {
   return rows.length ? rows.map((r) => r.raw).join('\n') + '\n' : '';
 }
 
+const stamp = (t) => { const m = /"updatedAt"\s*:\s*(\d+)/.exec(t ?? ''); return m ? Number(m[1]) : 0; };
+/** Whole-file "newest edit wins" for small JSON files such as calibration profiles (they carry updatedAt). Ties keep the remote copy. */
+export function newestWins(local, remote) { return { text: stamp(local) > stamp(remote) ? local : remote, conflicts: 0 }; }
+
 /** Decides the merged content of one file. Missing files are null. */
-export function resolve({ base, local, remote, jsonl = false }) {
+export function resolve({ base, local, remote, jsonl = false, newest = false }) {
   if (local === remote) return { text: local, conflicts: 0 };
   if (local == null) return { text: remote, conflicts: 0 };
   if (remote == null) return { text: local, conflicts: 0 };
   if (jsonl) return { text: mergeJsonl(remote, local), conflicts: 0 };
+  if (newest) return newestWins(local, remote);
   if (local === base) return { text: remote, conflicts: 0 };
   if (remote === base) return { text: local, conflicts: 0 };
   return merge3(base ?? '', remote, local);
@@ -140,7 +145,7 @@ export async function syncAll({ local, bases, remote, device = 'device', tries =
     for (let attempt = 0; ; attempt++) {
       const rem = remotePaths.includes(p) || attempt > 0 ? await remote.get(p) : null;
       const loc = local.read(p), base = bases.read(p);
-      const { text, conflicts } = resolve({ base, local: loc, remote: rem, jsonl });
+      const { text, conflicts } = resolve({ base, local: loc, remote: rem, jsonl, newest: p.endsWith('.json') });
       if (text == null) break;
       try {
         if (text !== rem) await remote.put(p, text, `sync ${p} from ${device}`);

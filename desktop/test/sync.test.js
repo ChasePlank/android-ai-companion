@@ -63,3 +63,6 @@ test('retries on remote conflict', async () => {
   await syncAll({ local: mem({ 'a.md': 'x\ny\n' }), bases: mem({ 'a.md': 'x\n' }), remote });
   assert.equal(remote.files['a.md'], 'x\ny\n');
 });
+
+import { newestWins } from '../server/sync.js';
+test('golden newest-wins vectors', () => { for (const v of vectors.newest) assert.equal(newestWins(v.local, v.remote).text, v.out, v.name); });

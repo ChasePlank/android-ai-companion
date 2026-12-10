@@ -46,6 +46,7 @@ export class Store {
   get notOwner() { return this.lockToOwner && !this.session?.owner; }
   get sessionToken() { return this.session?.token ?? null; }
   #p(...a) { return path.join(this.dir, ...a); }
+  dataDir() { return this.dir; }
   modelsDir() { const d = this.#p('models'); fs.mkdirSync(d, { recursive: true }); return d; }
   userModels() { return fs.readdirSync(this.modelsDir()).filter((f) => /\.glb$/i.test(f)).sort(); }
   #asset(name) { if (this.notOwner) return null; try { return fs.readFileSync(path.join(this.assets, name), 'utf8'); } catch { return null; } }
@@ -64,7 +65,7 @@ export class Store {
     return s;
   }
   saveSettings(patch, { internal = false } = {}) {
-    const allowed = [...(internal ? ['dev', 'relationship', 'devOverride'] : []), 'provider', 'openai', 'letta', 'memoryToken', 'speech', 'activeAgent', 'tools', 'sync', 'voice', 'activeModel', 'agentModes', 'meshHidden'];
+    const allowed = [...(internal ? ['dev', 'relationship', 'devOverride'] : []), 'provider', 'openai', 'letta', 'memoryToken', 'speech', 'activeAgent', 'tools', 'sync', 'voice', 'activeModel', 'meshHidden'];
     const ownerOnly = ['letta', 'memoryToken', 'activeAgent', 'tools', 'sync'];
     const clean = Object.fromEntries(Object.entries(patch ?? {}).filter(([k]) => allowed.includes(k) && !(this.guest && ownerOnly.includes(k))));
     if (this.guest && clean.provider === 'letta') delete clean.provider;
@@ -131,7 +132,7 @@ export class Store {
 
   // ---- node calibration, one JSON file per model (see shared/calibration.js) ----
   calibration(file) { try { return JSON.parse(fs.readFileSync(path.join(this.#p('calibration'), `${encodeURIComponent(file)}.json`), 'utf8')); } catch { return null; } }
-  saveCalibration(file, profile) { fs.mkdirSync(this.#p('calibration'), { recursive: true }); fs.writeFileSync(path.join(this.#p('calibration'), `${encodeURIComponent(file)}.json`), JSON.stringify(profile, null, 2)); }
+  saveCalibration(file, profile) { fs.mkdirSync(this.#p('calibration'), { recursive: true }); fs.writeFileSync(path.join(this.#p('calibration'), `${encodeURIComponent(file)}.json`), JSON.stringify({ ...profile, updatedAt: Date.now() }, null, 2)); }
   allCalibration() { const d = this.#p('calibration'); const out = {}; if (fs.existsSync(d)) for (const f of fs.readdirSync(d)) { try { out[decodeURIComponent(f.replace(/\.json$/, ''))] = JSON.parse(fs.readFileSync(path.join(d, f), 'utf8')); } catch { /* skip */ } } return out; }
 
   /** Full reset (the lockout punishment): chat history, relationship, dev state, calibration. Memory is kept; agents are disconnected, never deleted. */
@@ -141,7 +142,7 @@ export class Store {
     for (const h of hist) fs.rmSync(h, { recursive: true, force: true });
     fs.rmSync(this.#p('calibration'), { recursive: true, force: true });
     const cur = this.#rawSettings();
-    const next = { ...cur, relationship: {}, dev: { enabled: false, fails: 0, locked: false }, devOverride: { on: false, scores: {} }, meshHidden: {}, activeModel: '', provider: 'openai', activeAgent: '', agentModes: {},
+    const next = { ...cur, relationship: {}, dev: { enabled: false, fails: 0, locked: false }, devOverride: { on: false, scores: {} }, meshHidden: {}, activeModel: '', provider: 'openai', activeAgent: '',
       letta: { ...cur.letta, apiKey: '', agentId: '' }, tools: { ...cur.tools, githubToken: '', enabled: false } };
     fs.writeFileSync(this.#p('settings.json'), JSON.stringify(next, null, 2));
   }

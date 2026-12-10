@@ -1,4 +1,4 @@
-// Exports agents from Letta (Cloud or self-hosted) to plain local files so they survive the service.
+// Exports agents from a Letta server to plain local files so they survive the service.
 // Runs on YOUR machine with YOUR key; the key is used for the requests and never written to disk.
 //
 // For each agent, <outDir>/<slug>/ gets:
@@ -10,7 +10,6 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { recordBaseline } from './agent-cloud.js';
 
 const PAGE = 100;
 const MAX_PAGES = 1000;
@@ -19,7 +18,7 @@ export const slugify = (s, fallback = 'agent') => (String(s ?? '').toLowerCase()
 export const safeLabel = (s) => String(s ?? 'block').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^\.+/, '_').slice(0, 80) || 'block';
 
 export class LettaClient {
-  constructor({ baseUrl = 'https://api.letta.com', apiKey = '', fetchImpl = fetch } = {}) {
+  constructor({ baseUrl = 'http://localhost:8283', apiKey = '', fetchImpl = fetch } = {}) {
     this.base = baseUrl.replace(/\/+$/, ''); this.key = apiKey; this.fetch = fetchImpl;
   }
   async get(p, query = {}) {
@@ -84,8 +83,45 @@ export async function exportAll({ client, outDir, only, includeMessages = true, 
       catch (e) { log(`  messages failed: ${e.message}`); }
     }
     fs.writeFileSync(path.join(dir, 'agent.json'), JSON.stringify({ id: a.id, name: a.name, description: a.description ?? '', model: a.model ?? a.llm_config?.model ?? null, tools: (a.tools ?? []).map((t) => t.name ?? t), exportedAt: new Date().toISOString(), hasAgentFile: !!af }, null, 2));
-    recordBaseline(dir);
     results.push({ slug, id: a.id, name: a.name, blocks: blocks.length, messages: count, agentFile: !!af });
+  }
+  return results;
+}
+
+/** Reads an exported Letta agent file (.af). Tolerates the current format (blocks listed at the top level and referenced by id)
+ *  and older layouts that keep memory under agent.memory. Returns [{ name, blocks: [{ label, value }], system }]. */
+export function parseAgentFile(text) {
+  let j; try { j = JSON.parse(text); } catch { throw new Error('That file is not a Letta agent file (.af)'); }
+  const str = (v) => (typeof v === 'string' ? v : v == null ? '' : JSON.stringify(v));
+  const fromMap = (m) => (m && typeof m === 'object' && !Array.isArray(m) ? Object.entries(m).filter(([, v]) => v != null).map(([label, v]) => ({ label, value: str(typeof v === 'object' ? v.value : v) })) : []);
+  const top = Array.isArray(j.blocks) ? j.blocks : [];
+  const byId = new Map(top.map((b) => [b.id, b]));
+  const agents = Array.isArray(j.agents) ? j.agents : j.agent_state ? [j.agent_state] : j.name || j.memory || j.memory_blocks ? [j] : [];
+  const out = [];
+  for (const a of agents) {
+    let blocks = Array.isArray(a.memory_blocks) ? a.memory_blocks : Array.isArray(a.core_memory) ? a.core_memory : [];
+    if (!blocks.length && Array.isArray(a.block_ids)) blocks = a.block_ids.map((id) => byId.get(id)).filter(Boolean);
+    if (!blocks.length && a.memory) blocks = fromMap(a.memory.memory ?? a.memory.blocks ?? a.memory);
+    if (!blocks.length && agents.length === 1) blocks = top;
+    blocks = blocks.filter((b) => b && b.label).map((b) => ({ label: String(b.label), value: str(b.value), description: b.description ?? '', limit: b.limit }));
+    if (!blocks.length) continue;
+    out.push({ name: str(a.name) || 'Imported agent', blocks, system: str(a.system) });
+  }
+  if (!out.length) throw new Error('No agent with memory blocks found in that file');
+  return out;
+}
+
+/** Writes agents from an agent file in the same folder layout as exportAll. */
+export function importAgentFile({ text, outDir }) {
+  const agents = parseAgentFile(text); fs.mkdirSync(outDir, { recursive: true }); const results = [];
+  for (const a of agents) {
+    let slug = slugify(a.name, 'agent'); let n = 1; while (fs.existsSync(path.join(outDir, slug))) slug = `${slugify(a.name, 'agent')}-${++n}`;
+    const dir = path.join(outDir, slug); fs.mkdirSync(path.join(dir, 'blocks'), { recursive: true }); const meta = {};
+    for (const b of a.blocks) { const label = safeLabel(b.label); fs.writeFileSync(path.join(dir, 'blocks', `${label}.md`), b.value); meta[label] = { label: b.label, description: b.description, limit: b.limit }; }
+    fs.writeFileSync(path.join(dir, 'blocks.json'), JSON.stringify(meta, null, 2));
+    if (agents.length === 1) fs.writeFileSync(path.join(dir, 'agent.af'), text);
+    fs.writeFileSync(path.join(dir, 'agent.json'), JSON.stringify({ id: null, name: a.name, description: '', model: null, tools: [], importedFrom: 'file', exportedAt: new Date().toISOString(), hasAgentFile: agents.length === 1 }, null, 2));
+    results.push({ slug, name: a.name, blocks: a.blocks.length, messages: 0, agentFile: agents.length === 1 });
   }
   return results;
 }

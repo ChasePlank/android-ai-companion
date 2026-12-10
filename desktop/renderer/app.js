@@ -176,36 +176,8 @@ $('settingsBtn').onclick = async () => {
 async function refreshAgents(active) {
   const { agents } = await api('/api/agents'); const sel = $('agentSel');
   sel.length = 1; for (const a of agents) sel.append(new Option(`${a.name}${a.model ? ` (${a.model})` : ''}`, a.slug));
-  sel.value = active ?? ''; await paintMode();
+  sel.value = active ?? '';
 }
-async function paintMode() {
-  const slug = $('agentSel').value; $('modeRow').hidden = !slug; $('conflicts').textContent = ''; if (!slug) return;
-  const s = await api('/api/settings'); $('modeSel').value = s.agentModes?.[slug] === 'cloud' ? 'cloud' : 'local'; $('modeKey').placeholder = s.letta?.apiKey ? 'saved' : 'only needed for cloud';
-}
-function showConflicts(slug, mode, conflicts) {
-  const box = $('conflicts'); box.textContent = ''; const picks = {};
-  const h = document.createElement('p'); h.textContent = 'Both sides changed these memory blocks. Choose which version to keep for each.'; box.append(h);
-  for (const c of conflicts) {
-    const row = document.createElement('fieldset'); const lg = document.createElement('legend'); lg.textContent = c.label; row.append(lg);
-    for (const [who, text] of [['local', c.local], ['cloud', c.cloud]]) {
-      const l = document.createElement('label'); const r = document.createElement('input'); r.type = 'radio'; r.name = `pick-${c.label}`; r.onchange = () => { picks[c.label] = who; go.disabled = Object.keys(picks).length < conflicts.length; };
-      const pre = document.createElement('pre'); pre.textContent = `${who === 'local' ? 'Keep local' : 'Keep cloud'} (${text.length} chars)\n${text.slice(0, 400)}${text.length > 400 ? '…' : ''}`; l.append(r, pre); row.append(l);
-    }
-    box.append(row);
-  }
-  const go = document.createElement('button'); go.type = 'button'; go.textContent = 'Apply choices'; go.disabled = true; box.append(go);
-  go.onclick = async () => { go.disabled = true; try { await api('/api/agent/mode', { slug, mode, choices: picks }); box.textContent = ''; $('modeOut').textContent = `Now running on ${mode === 'cloud' ? 'Letta cloud' : 'the local model'}.`; } catch (e) { $('modeOut').textContent = e.message; go.disabled = false; } };
-}
-$('agentSel').addEventListener('change', () => paintMode().catch(() => {}));
-$('modeSel').onchange = async () => {
-  const slug = $('agentSel').value, mode = $('modeSel').value, out = $('modeOut'); out.textContent = 'Syncing…'; $('conflicts').textContent = '';
-  try {
-    if ($('modeKey').value) { await api('/api/settings', { letta: { apiKey: $('modeKey').value } }); $('modeKey').value = ''; }
-    const r = await api('/api/agent/mode', { slug, mode });
-    if (r.conflicts) { out.textContent = 'Memory differs on both sides.'; showConflicts(slug, mode, r.conflicts); }
-    else out.textContent = `Now running on ${mode === 'cloud' ? 'Letta cloud' : 'the local model'}. ${r.pushed?.length ? `Sent ${r.pushed.length} block(s) to Letta. ` : ''}${r.pulled?.length ? `Updated ${r.pulled.length} block(s) from Letta.` : ''}`;
-  } catch (e) { out.textContent = e.message; await paintMode(); }
-};
 let authTimer = null;
 function paintAuth(a) {
   $('authIn').hidden = a.signedIn; $('authOut').hidden = !a.signedIn;
@@ -256,6 +228,11 @@ $('impBtn').onclick = async () => {
     out.textContent = r.results.length ? r.results.map((x) => `${x.name}: ${x.blocks} memory blocks, ${x.messages} messages${x.agentFile ? ', agent file saved' : ''}`).join('\n') : 'No agents found on that server.';
     $('impKey').value = ''; await refreshAgents($('agentSel').value);
   } catch (e) { out.textContent = `Import failed: ${e.message}`; } finally { $('impBtn').disabled = false; }
+};
+$('impFileBtn').onclick = async () => {
+  const out = $('impOut'); const f = $('impFile').files[0]; if (!f) { out.textContent = 'Choose a file first.'; return; }
+  try { const r = await api('/api/letta/import-file', { text: await f.text() }); out.textContent = r.results.map((x) => `${x.name}: ${x.blocks} memory blocks`).join('\n'); await refreshAgents($('agentSel').value); }
+  catch (e) { out.textContent = `Import failed: ${e.message}`; }
 };
 $('syncBtn').onclick = async () => {
   const out = $('syncOut'); out.textContent = 'Syncing…'; $('syncBtn').disabled = true;

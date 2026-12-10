@@ -47,7 +47,7 @@ Settings → **Agent tools**. Off by default. When on, the model can call tools:
 Paths are resolved with `realpath`, so `..` and symlinks cannot leave the allowed folders; `.env`, keys, `.git/config`
 and similar are never readable or writable. Approvals show exactly what will happen and expire after 5 minutes (= deny).
 File and repo contents are treated as untrusted data in the prompt. Use a fine-grained GitHub token limited to the repos you want.
-The Letta provider cannot use these tools (a cloud agent cannot reach your files).
+The Letta provider cannot use these tools (a Letta server cannot reach your files).
 
 ## Body control
 The agent writes bracketed commands in its reply; they are stripped before display and speech.

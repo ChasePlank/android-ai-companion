@@ -166,3 +166,17 @@ test('server: agent tool loop runs tools, returns final reply; import endpoint s
   await post('/api/settings', { tools: { githubToken: '••••' } }); assert.equal(store.settings().tools.githubToken, 'tok');
   server.closeAllConnections(); server.close();
 });
+
+import { parseAgentFile, importAgentFile } from '../server/letta-export.js';
+test('agent files: current, older and broken layouts', () => {
+  const cur = JSON.stringify({ agents: [{ name: 'Zed', block_ids: ['b1', 'b2'] }], blocks: [{ id: 'b1', label: 'persona', value: 'I am Zed' }, { id: 'b2', label: 'human', value: 'Likes tea' }] });
+  assert.deepEqual(parseAgentFile(cur)[0].blocks.map((b) => b.label), ['persona', 'human']);
+  const old = JSON.stringify({ agent_state: { name: 'Old', memory: { memory: { persona: { value: 'p' }, human: { value: 'h' } } } } });
+  assert.equal(parseAgentFile(old)[0].blocks[1].value, 'h');
+  assert.throws(() => parseAgentFile('not json'), /not a Letta agent file/);
+  assert.throws(() => parseAgentFile('{"agents":[{"name":"x"}]}'), /No agent with memory/);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'af-'));
+  const r = importAgentFile({ text: cur, outDir: dir }); const r2 = importAgentFile({ text: cur, outDir: dir });
+  assert.equal(r[0].slug, 'zed'); assert.equal(r2[0].slug, 'zed-2');
+  assert.equal(fs.readFileSync(path.join(dir, 'zed', 'blocks', 'human.md'), 'utf8'), 'Likes tea');
+});

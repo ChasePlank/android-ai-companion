@@ -7,6 +7,7 @@ import path from 'node:path';
 import { GitHubRemote, syncAll } from './sync.js';
 
 const MAX_FILE = 1_000_000;
+const SHARED = /^calibration\/[A-Za-z0-9._%-]+\.json$/;
 const PATTERNS = { builtin: /^(memory\.md|history\/\d{4}-\d{2}\.jsonl)$/, imported: /^(blocks\/[A-Za-z0-9_-][A-Za-z0-9._-]*\.md|history\/\d{4}-\d{2}\.jsonl)$/ };
 
 function walk(root, rel = '') {
@@ -37,5 +38,11 @@ export async function runSync(store, { fetchImpl = fetch, device = 'desktop' } =
   const list = remote.list.bind(remote); remote.list = async () => (await list()).filter((p) => pattern.test(p));
   const baseRoot = path.join(root, '.syncbase');
   const res = await syncAll({ local: diskAdapter(root, pattern), bases: diskAdapter(baseRoot, pattern), remote, device });
+  // Node calibration is shared by every agent and both devices: one file per model, newest edit wins.
+  const dataRoot = store.dataDir();
+  const shared = new GitHubRemote({ repo: s.repo, token, prefix: 'companion/_shared/', fetchImpl });
+  const sl = shared.list.bind(shared); shared.list = async () => (await sl()).filter((p) => SHARED.test(p));
+  const cal = await syncAll({ local: diskAdapter(dataRoot, SHARED), bases: diskAdapter(path.join(dataRoot, '.syncbase-shared'), SHARED), remote: shared, device });
+  for (const k of ['pulled', 'pushed', 'merged', 'conflicts', 'files']) res[k] += cal[k];
   return { ...res, at: Date.now() };
 }
