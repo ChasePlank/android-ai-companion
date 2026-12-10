@@ -168,3 +168,24 @@ test('server: agent tool loop runs tools, returns final reply; import endpoint s
   await post('/api/settings', { tools: { githubToken: '••••' } }); assert.equal(store.settings().tools.githubToken, 'tok');
   server.closeAllConnections(); server.close();
 });
+
+test('export: pulls history stored in conversation threads and reports problems', async () => {
+  const mk = (id, date, c) => ({ id, date, message_type: 'user_message', content: c });
+  const threads = { 'conv-1': [mk('m2', '2026-02-01T00:00:00Z', 'b'), mk('m3', '2026-03-01T00:00:00Z', 'c')], 'conv-2': [mk('m2', '2026-02-01T00:00:00Z', 'b')] };
+  const fetchImpl = async (url) => {
+    const u = new URL(url); const after = u.searchParams.get('after');
+    const page = (arr) => json(after ? [] : arr);
+    if (u.pathname === '/v1/agents/') return page([{ id: 'agent-9', name: 'Loona', blocks: [{ id: 'b', label: 'persona', value: 'p' }] }]);
+    if (u.pathname === '/v1/agents/agent-9/messages') return page([mk('m1', '2026-01-01T00:00:00Z', 'a')]);
+    if (u.pathname === '/v1/conversations/') return page([{ id: 'conv-1' }, { id: 'conv-2' }, { id: 'conv-3' }]);
+    const m = /^\/v1\/conversations\/(conv-\d)\/messages$/.exec(u.pathname);
+    if (m && threads[m[1]]) return page(threads[m[1]]);
+    if (m) return json({ detail: 'boom' }, 500);
+    return json({}, 404);
+  };
+  const out = tmp();
+  const [r] = await exportAll({ client: new LettaClient({ baseUrl: 'https://l.example', apiKey: 'K', fetchImpl }), outDir: out });
+  assert.equal(r.messages, 3);
+  assert.deepEqual(fs.readFileSync(path.join(out, r.slug, 'messages.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l).content), ['a', 'b', 'c']);
+  assert.match(r.note, /conv-3/);
+});

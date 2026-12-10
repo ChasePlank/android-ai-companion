@@ -50,6 +50,10 @@ internal object AgentBrain {
             d.put(fn("github_list_repos", "List repositories the GitHub token can access.", JSONObject(), emptyList()))
             d.put(fn("github_read", "Read a file or list a directory in a GitHub repo.", JSONObject().put("repo", s("owner/name")).put("path", s("path")).put("ref", s("branch")), listOf("repo")))
         }
+        if (PhoneAgentTools.webEnabled(c)) {
+            d.put(fn("web_search", "Search the web (read-only). Use it to look up what a dance, pose or other unfamiliar thing is.", JSONObject().put("query", s("search words")), listOf("query")))
+            d.put(fn("web_fetch", "Read the text of a public web page (read-only).", JSONObject().put("url", s("http or https address")), listOf("url")))
+        }
         if (agent != null) d.put(fn("memory_append", "Append a line to one of your memory blocks (e.g. human).", JSONObject().put("label", s("block label")).put("text", s("text")), listOf("label", "text")))
         return d
     }
@@ -97,6 +101,8 @@ internal object AgentBrain {
                 val j = gh(c, "/repos/$repo/contents/" + p.split("/").joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8") } + if (ref.isEmpty()) "" else "?ref=" + java.net.URLEncoder.encode(ref, "UTF-8"))
                 if (j.has("list")) j.getJSONArray("list").let { arr -> (0 until arr.length()).joinToString("\n") { "${arr.getJSONObject(it).getString("type")} ${arr.getJSONObject(it).getString("path")}" } }
                 else { require(!secret.containsMatchIn(j.getString("path"))) { "Secret-looking file is off limits" }; String(Base64.decode(j.optString("content").replace("\n", ""), Base64.DEFAULT), Charsets.UTF_8) } }
+            "web_search" -> { require(PhoneAgentTools.webEnabled(c)) { "Web lookup is turned off" }; PhoneAgentTools.webSearch(a.getString("query")) }
+            "web_fetch" -> { require(PhoneAgentTools.webEnabled(c)) { "Web lookup is turned off" }; PhoneAgentTools.webFetch(a.getString("url")) }
             "memory_append" -> { requireNotNull(agent) { "Not available" }; val label = a.getString("label"); val text = a.getString("text").trim()
                 require(Regex("^[A-Za-z0-9_-][A-Za-z0-9._-]*$").matches(label) && text.isNotEmpty() && text.length <= 2000) { "Bad arguments" }
                 val f = File(AgentSync.agentRoot(c, agent), "blocks/$label.md"); f.parentFile?.mkdirs(); val cur = if (f.isFile) f.readText() else ""
@@ -120,6 +126,7 @@ internal object AgentBrain {
 
     /** Blocking. Call from a worker thread. Saves both messages to the synced history. */
     fun reply(c: Context, user: String, onTool: (String) -> Unit = {}): String {
+        PhoneAgentTools.attach(c); PhoneAgentTools.lastUser = user
         val agent = AgentSync.activeAgent(c); val tools = definitions(c, agent)
         val names = (0 until tools.length()).map { tools.getJSONObject(it).getJSONObject("function").getString("name") }
         val msgs = JSONArray().put(JSONObject().put("role", "system").put("content", systemPrompt(c, agent, names)))

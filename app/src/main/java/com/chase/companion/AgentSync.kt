@@ -116,6 +116,7 @@ internal object AgentSync {
     /** Called once per process (from SyncInitProvider): sync at startup, after local memory/history writes, and every 15 minutes. */
     fun start(c: Context) {
         val app = c.applicationContext
+        PhoneAgentTools.attach(app)
         if (observer != null) return
         File(app.filesDir, "letta/history").mkdirs()
         val watch = object : FileObserver(File(app.filesDir, "letta"), CLOSE_WRITE or MOVED_TO) {
@@ -133,6 +134,7 @@ internal object AgentSync {
 
     /** Appends one chat message to this device's history file (merged across devices by id). */
     fun appendHistory(c: Context, agent: String?, role: String, content: String) {
+        if (role == "user") PhoneAgentTools.lastUser = content
         try {
             val ts = System.currentTimeMillis(); val cal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")); cal.timeInMillis = ts
             val f = File(agentRoot(c, agent), "history/%04d-%02d.jsonl".format(cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH) + 1))

@@ -100,6 +100,8 @@ class AgentSettingsActivity : Activity() {
         h("Tools (read-only on the phone)")
         p.addView(Switch(this).apply { text = "Let the agent use tools"; isChecked = AgentBrain.toolsEnabled(this@AgentSettingsActivity)
             setOnCheckedChangeListener { _, on -> AgentBrain.prefs(this@AgentSettingsActivity).edit().putBoolean("tools", on).apply() } })
+        p.addView(Switch(this).apply { text = "Let her look things up on the web (searches use your message text)"; isChecked = PhoneAgentTools.webEnabled(this@AgentSettingsActivity)
+            setOnCheckedChangeListener { _, on -> AgentBrain.prefs(this@AgentSettingsActivity).edit().putBoolean("web", on).apply() } })
         folders = TextView(this); p.addView(folders); refreshFolders()
         button("Share a folder with the agent") { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), 11) }
         button("Stop sharing all folders") { AgentBrain.prefs(this).edit().remove("trees").apply(); refreshFolders() }

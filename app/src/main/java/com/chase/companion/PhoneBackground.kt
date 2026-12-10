@@ -39,6 +39,7 @@ internal object PhoneBackground {
     private var theme = Color.BLACK
     private var appContext: Context? = null
 
+    fun attach(c: Context) { appContext = c.applicationContext }
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private fun dir(c: Context) = File(c.filesDir, "backgrounds").apply { mkdirs() }
     private fun key(s: String) = s.lowercase().substringBeforeLast('.').replace(Regex("[^a-z0-9]"), "")

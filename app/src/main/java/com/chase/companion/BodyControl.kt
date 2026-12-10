@@ -19,7 +19,12 @@ internal object BodyControl {
 
     fun isRoxanne(name: String) = name == "Roxanne" || name == "Roxy"
     /** Extra system-prompt text; empty for other characters. */
-    fun help(name: String): String = if (isRoxanne(name)) "\n\n" + BodyControlCore.describe() + "\nYou can change the scene behind you with [BACKGROUND: name] (theme default, night, sunset, meadow, studio, white, black, or an image the user imported) when it fits the mood or the user asks." else ""
+    private fun savedList(): String = PhoneAgentTools.animationNames().let { if (it.isEmpty()) "" else " (saved: " + it.take(30).joinToString(", ") + ")" }
+    fun help(name: String): String = if (isRoxanne(name)) "\n\n" + BodyControlCore.describe() +
+        "\nYou can change the scene behind you with [BACKGROUND: name] (theme default, night, sunset, meadow, studio, white, black, or an image the user imported) when it fits the mood or the user asks." +
+        "\n[ANIMATE: name | joint axis=deg joint axis=deg move=seconds hold=seconds | next frame] creates, or if the name exists edits, an animation, plays it and saves it (up to 12 frames, angles relative to rest like MOVE); say what you made or changed. Saved animations play with [GESTURE: name]" + savedList() + "." +
+        "\nWhen asked to do a dance or pose you do not know, look it up with the web tools first, then build it." +
+        "\nOnly when the user asks for a limit or range: [SETLIMIT: joint axis=min..max] and [CLEARLIMIT: joint axis] change how far you will move that joint." else ""
 
     /** Removes control tags from [reply], queues the movements, and returns the text to show or speak. */
     fun process(name: String, reply: String): String {
@@ -27,11 +32,16 @@ internal object BodyControl {
         val backgroundTag = Regex("\\[BACKGROUND\\b:?\\s*([^\\]\\n]*)\\]", RegexOption.IGNORE_CASE)
         backgroundTag.findAll(reply).forEach { PhoneBackground.fromAgent(it.groupValues[1].trim()) }
         val cleaned = backgroundTag.replace(reply, "").replace(Regex("[ \\t]+\\n"), "\n").trim()
-        return processBody(cleaned, reply)
+        val extra = PhoneAgentTools.process(cleaned)
+        val shown = processBody(extra.text, reply)
+        if (extra.actions.isNotEmpty()) synchronized(lock) { extra.actions.forEach { player.request(it) } }
+        if (extra.notes.isEmpty()) return shown
+        return (if (shown == "…") "" else shown + "\n\n") + extra.notes.joinToString(" ")
     }
     private fun processBody(reply: String, original: String): String {
         val r = BodyControlCore.parse(reply)
         if (r.actions.isEmpty() && r.warnings.isEmpty() && r.text == reply.trim()) return if (reply == original) reply else reply.ifEmpty { "…" }
+        val moves = r.actions.filter { it.id.startsWith("move:") }; if (moves.size >= 2) PhoneAgentTools.autoSave(moves)
         synchronized(lock) {
             for (a in r.actions) if (a.type == "reset") player.cancelAll().forEach { pendingRestore.add(it) } else player.request(a)
         }

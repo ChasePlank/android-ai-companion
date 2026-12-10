@@ -1,4 +1,4 @@
-"""Adds selectable 2D backgrounds behind the character (PhoneBackground.kt) and keeps Fexa behind developer mode.
+"""Adds selectable 2D backgrounds behind the character (PhoneBackground.kt), web context for the on-device chat, and keeps Fexa behind developer mode.
 Runs after apply_relationship_rules.py; every anchor must match exactly once."""
 import pathlib
 ROOT = pathlib.Path(__file__).resolve().parents[1] / 'app/src/main/java/com/chase/companion'
@@ -25,3 +25,7 @@ edit(A, 'override fun onResume() { super.onResume(); PersistentListening.resume(
 # Fexa without developer mode: fall back to the first character instead of looping.
 edit(A, 'val base = names.indexOf(names[character].removePrefix("naked "));',
         'val base = if (names[character] == "Fexa") 0 else names.indexOf(names[character].removePrefix("naked "));')
+
+# Web context for the on-device chat: only when the message asks her to look something up or do a dance or pose.
+edit('OfflineAi.kt', 'append(content(CharacterPersona.prompt(a,name))).append("<|im_end|>\\n")',
+        'append(content(CharacterPersona.prompt(a,name))).append(content(PhoneAgentTools.webContext(a, text))).append("<|im_end|>\\n")')

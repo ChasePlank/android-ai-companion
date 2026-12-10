@@ -19,7 +19,7 @@ internal object BodyControlCore {
     fun restOf(node: String): DoubleArray = RoxanneRigData.rest[node] ?: doubleArrayOf(0.0, 0.0, 0.0)
 
     fun clampOffset(node: String, xyz: DoubleArray): DoubleArray? {
-        val lim = RoxanneRigData.limits[node] ?: return null
+        val lim = PhoneAgentTools.limits(node) ?: RoxanneRigData.limits[node] ?: return null
         return DoubleArray(3) { i -> clamp(if (xyz[i].isFinite()) xyz[i] else 0.0, lim[2 * i], lim[2 * i + 1]) }
     }
 
@@ -74,7 +74,7 @@ internal object BodyControlCore {
 
     private fun gestureAction(arg: String, warnings: MutableList<String>): BodyAction? {
         val name = key(arg)
-        val g = RoxanneRigData.gestures.firstOrNull { key(it.name) == name } ?: run { warnings.add("GESTURE: unknown gesture \"${arg.trim()}\""); return null }
+        val g = PhoneAgentTools.animation(arg) ?: RoxanneRigData.gestures.firstOrNull { key(it.name) == name } ?: run { warnings.add("GESTURE: unknown gesture \"${arg.trim()}\""); return null }
         val frames = g.frames.map { f ->
             val nodes = LinkedHashMap<String, DoubleArray>()
             for ((n, xyz) in f.nodes) clampOffset(n, xyz)?.let { nodes[n] = it }

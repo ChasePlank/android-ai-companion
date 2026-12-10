@@ -142,7 +142,7 @@ async function paintDev() {
   if (j.dev) { const rc = $('relChar'), rl = $('relLevel'); const prev = rc.value; rc.length = 0; rl.length = 0; for (const c of characters) rc.append(new Option(c.name, c.name)); if (prev) rc.value = prev; for (const l of j.levels) rl.append(new Option(l.name, l.score)); const sc = j.override?.on ? (j.override.scores?.[rc.value] ?? 100) : 100; rl.value = [...rl.options].reverse().find((o) => Number(o.value) <= sc)?.value ?? 100; }
 }
 $('devOn').onclick = async () => { try { await api('/api/dev', { password: $('devPw').value }); $('devPw').value = ''; await paintDev(); await refreshModels(); } catch (e) { $('devState').textContent = e.message; } };
-$('devOff').onclick = async () => { await api('/api/dev', { off: true }); await paintDev(); const cur = status.model?.file; status = { ...status, ...(await api('/api/status')) }; const c = characters.find((x) => x.nude === cur); await useModel(c ? c.file : status.model?.file); };
+$('devOff').onclick = async () => { await api('/api/dev', { off: true }); await paintDev(); const cur = status.model?.file; status = { ...status, ...(await api('/api/status')) }; const c = characters.find((x) => x.nude === cur); await refreshModels(c ? c.file : status.model?.file); await useModel(c ? c.file : status.model?.file); };
 $('relLevel').onchange = async () => { await api('/api/relationship', { name: $('relChar').value, score: Number($('relLevel').value) }); await refreshModels(status.model?.file); };
 $('relChar').onchange = () => paintDev();
 $('relOff').onclick = async () => { await api('/api/relationship', { off: true }); await paintDev(); await refreshModels(status.model?.file); };
@@ -262,7 +262,7 @@ $('impBtn').onclick = async () => {
   const out = $('impOut'); out.textContent = 'Importing… this can take a while for long histories.'; $('impBtn').disabled = true;
   try {
     const r = await api('/api/letta/import', { baseUrl: $('impUrl').value.trim(), apiKey: $('impKey').value });
-    out.textContent = r.results.length ? r.results.map((x) => `${x.name}: ${x.blocks} memory blocks, ${x.messages} messages${x.agentFile ? ', agent file saved' : ''}`).join('\n') : 'No agents found on that server.';
+    out.textContent = r.results.length ? r.results.map((x) => `${x.name}: ${x.blocks} memory blocks, ${x.messages} messages${x.agentFile ? ', agent file saved' : ''}${x.note ? ` (${x.note})` : ''}`).join('\n') : 'No agents found on that server.';
     $('impKey').value = ''; await refreshAgents($('agentSel').value);
   } catch (e) { out.textContent = `Import failed: ${e.message}`; } finally { $('impBtn').disabled = false; }
 };

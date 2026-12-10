@@ -50,6 +50,23 @@ export class LettaClient {
   listAgents() { return this.list('/v1/agents/', { include: 'agent.blocks' }); }
   listBlocks(id) { return this.list(`/v1/agents/${encodeURIComponent(id)}/core-memory/blocks`); }
   listMessages(id) { return this.list(`/v1/agents/${encodeURIComponent(id)}/messages`, { order: 'asc' }); }
+  listConversations(id) { return this.list('/v1/conversations/', { agent_id: id, order: 'asc' }); }
+  listConversationMessages(convId) { return this.list(`/v1/conversations/${encodeURIComponent(convId)}/messages`, { order: 'asc' }); }
+  /** Default thread plus every named conversation thread (newer agents keep most history there), merged, de-duplicated, oldest first. */
+  async allMessages(id) {
+    const notes = []; const byId = new Map(); const anon = [];
+    const add = (m) => { if (m?.id) { if (!byId.has(m.id)) byId.set(m.id, m); } else anon.push(m); };
+    try { (await this.listMessages(id)).forEach(add); } catch (e) { notes.push(`default thread: ${e.message}`); }
+    let convs = [];
+    try { convs = await this.listConversations(id); } catch (e) { notes.push(`conversations: ${e.message}`); }
+    for (const c of convs) {
+      try { (await this.listConversationMessages(c.id)).forEach((m) => add(m?.conversation_id || !m ? m : { ...m, conversation_id: c.id })); }
+      catch (e) { notes.push(`conversation ${c.id}: ${e.message}`); }
+    }
+    const when = (m) => Date.parse(m.date ?? m.created_at ?? '') || 0;
+    const msgs = [...byId.values(), ...anon].map((m, i) => ({ m, i })).sort((a, b) => when(a.m) - when(b.m) || a.i - b.i).map((x) => x.m);
+    return { msgs, notes, conversations: convs.length };
+  }
   /** The export endpoint is documented as returning a string; accept raw JSON or a JSON-encoded string. */
   async exportFile(id) {
     const text = await this.get(`/v1/agents/${encodeURIComponent(id)}/export`);
@@ -77,13 +94,17 @@ export async function exportAll({ client, outDir, only, includeMessages = true, 
     fs.writeFileSync(path.join(dir, 'blocks.json'), JSON.stringify(meta, null, 2));
     let af = null;
     try { af = await client.exportFile(a.id); fs.writeFileSync(path.join(dir, 'agent.af'), af); } catch (e) { log(`  agent file failed: ${e.message}`); }
-    let count = 0;
+    let count = 0; let note = '';
     if (includeMessages) {
-      try { const msgs = await client.listMessages(a.id); fs.writeFileSync(path.join(dir, 'messages.jsonl'), msgs.map((m) => JSON.stringify(m)).join('\n') + (msgs.length ? '\n' : '')); count = msgs.length; }
-      catch (e) { log(`  messages failed: ${e.message}`); }
+      try {
+        const { msgs, notes, conversations } = await client.allMessages(a.id);
+        fs.writeFileSync(path.join(dir, 'messages.jsonl'), msgs.map((m) => JSON.stringify(m)).join('\n') + (msgs.length ? '\n' : '')); count = msgs.length;
+        note = notes.join('; '); if (!count && !note) note = conversations ? 'Letta returned no messages for this agent or its conversations.' : 'Letta returned no messages for this agent.';
+      } catch (e) { note = e.message; }
+      if (note) log(`  messages: ${note}`);
     }
     fs.writeFileSync(path.join(dir, 'agent.json'), JSON.stringify({ id: a.id, name: a.name, description: a.description ?? '', model: a.model ?? a.llm_config?.model ?? null, tools: (a.tools ?? []).map((t) => t.name ?? t), exportedAt: new Date().toISOString(), hasAgentFile: !!af }, null, 2));
-    results.push({ slug, id: a.id, name: a.name, blocks: blocks.length, messages: count, agentFile: !!af });
+    results.push({ slug, id: a.id, name: a.name, blocks: blocks.length, messages: count, agentFile: !!af, ...(note ? { note } : {}) });
   }
   return results;
 }
