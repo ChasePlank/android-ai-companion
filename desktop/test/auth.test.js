@@ -60,7 +60,7 @@ test('sign-in persists across restarts; a revoked token locks again', async () =
   const s3 = new Store({ dataDir: dir, assetsDir: dir, lockToOwner: true }); await createAuth({ store: s3, fetchImpl: async () => new Response('{}', { status: 401 }), env }).restore(); assert.equal(s3.guest, true);
   assert.ok(!fs.existsSync(path.join(dir, 'auth.json')));
 });
-test('sign-in without a client id fails clearly', async () => {
+test('the build ships a public client id so sign-in is available', () => {
   const d = mk(); const a = createAuth({ store: new Store({ dataDir: d, assetsDir: d, lockToOwner: true }), env: {} });
-  await assert.rejects(a.start(), /not set up/);
+  assert.equal(a.status().configured, true);
 });
