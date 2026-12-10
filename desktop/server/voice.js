@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const SCRIPT = path.join(here, '..', 'voice', 'roxy_voice.py');
+const SCRIPT = process.env.ROXY_VOICE_SCRIPT || path.join(here, '..', 'voice', 'roxy_voice.py');
 const HEADERS = { 'X-Roxy-Voice': '1', 'Content-Type': 'application/json' };
 
 /** Calm is Roxanne's default pace; raised voices speak faster. A cheap text heuristic until replies carry a mood tag. */
@@ -28,9 +28,10 @@ export function createVoice({ getSettings, fetchImpl = fetch, spawnImpl = spawn 
     if (!starting) starting = (async () => {
       proc = spawnImpl(c.python, [SCRIPT, 'serve', '--port', String(port)], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
       let err = ''; proc.stderr?.on('data', (d) => { err = (err + d).slice(-500); });
+      proc.on('error', (e) => { err = e.code === 'ENOENT' ? `Python was not found (“${c.python}”). Install Python 3.10+ or set its full path in Settings.` : e.message; proc = null; });
       proc.on('exit', () => { proc = null; });
       for (let i = 0; i < 120; i++) {           // model load can take a while on first start
-        if (!proc) throw new Error('Voice engine exited: ' + (err.trim().split('\n').pop() || 'run "python voice/roxy_voice.py setup" first'));
+        if (!proc) throw new Error(/^Python was not found/.test(err) ? err : 'Voice engine exited: ' + (err.trim().split('\n').pop() || 'run the one-time voice setup first'));
         if (await healthy(port)) return port;
         await new Promise((r) => setTimeout(r, 1000));
       }

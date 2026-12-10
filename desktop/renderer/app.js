@@ -15,6 +15,8 @@ function add(kind, text) { const d = document.createElement('div'); d.className 
 let poll = null;
 function setBusy(b) {
   busy = b; $('send').disabled = b; $('stop').hidden = !b; $('state').textContent = b ? 'thinking…' : '';
+  document.getElementById('typing')?.remove();
+  if (b) { const d = document.createElement('div'); d.id = 'typing'; d.className = 'msg bot typing'; d.setAttribute('role', 'status'); d.textContent = `${$('charSel').options[Math.max(0, $('charSel').selectedIndex)]?.textContent || 'She'} is thinking`; for (let i = 0; i < 3; i++) d.append(document.createElement('i')); log.append(d); log.scrollTop = log.scrollHeight; }
   clearInterval(poll); if (!b) renderApprovals([]); else poll = setInterval(async () => { try { renderApprovals((await api('/api/approvals')).pending); } catch { /* ignore */ } }, 700);
 }
 function renderApprovals(list) {
@@ -130,7 +132,7 @@ $('relLevel').onchange = async () => { await api('/api/relationship', { name: $(
 $('relChar').onchange = () => paintDev();
 $('relOff').onclick = async () => { await api('/api/relationship', { off: true }); await paintDev(); await refreshModels(status.model?.file); };
 $('fullReset').onclick = async () => {
-  if (!confirm('Full reset wipes chat history, relationship levels, node calibration and developer mode, and disconnects Letta agents and the GitHub sign-in. Letta agents themselves are not deleted. Continue?')) return;
+  if (!confirm('Full reset wipes chat history, relationship levels, node calibration and developer mode, and disconnects the GitHub sign-in. Her memory is kept. Continue?')) return;
   await api('/api/reset', { confirm: 'RESET' }); location.reload();
 };
 async function useModel(file) {
@@ -141,7 +143,7 @@ async function boot() {
   status = await api('/api/status');
   viewer = new RoxanneViewer($('view'), ROXANNE_RIG);
   $('banner').hidden = status.persona || !status.owner;
-  if (!status.persona) $('banner').textContent = 'Roxanne’s persona and memory have not been loaded yet, so a generic prompt is in use. Sign in with GitHub, or import her Letta agent in Settings.';
+  if (!status.persona) $('banner').textContent = 'Roxanne’s persona and memory have not been loaded yet, so a generic prompt is in use. Sign in with GitHub in Settings.';
   await showModel(status.model?.file ?? ROXANNE_RIG.file); await refreshHeader(undefined, status.model?.file).catch(() => {});
   window.__companion = { viewer, send };
 }
@@ -176,36 +178,9 @@ $('settingsBtn').onclick = async () => {
 async function refreshAgents(active) {
   const { agents } = await api('/api/agents'); const sel = $('agentSel');
   sel.length = 1; for (const a of agents) sel.append(new Option(`${a.name}${a.model ? ` (${a.model})` : ''}`, a.slug));
-  sel.value = active ?? ''; await paintMode();
+  sel.value = active ?? '';
 }
-async function paintMode() {
-  const slug = $('agentSel').value; $('modeRow').hidden = !slug; $('conflicts').textContent = ''; if (!slug) return;
-  const s = await api('/api/settings'); $('modeSel').value = s.agentModes?.[slug] === 'cloud' ? 'cloud' : 'local'; $('modeKey').placeholder = s.letta?.apiKey ? 'saved' : 'only needed for cloud';
-}
-function showConflicts(slug, mode, conflicts) {
-  const box = $('conflicts'); box.textContent = ''; const picks = {};
-  const h = document.createElement('p'); h.textContent = 'Both sides changed these memory blocks. Choose which version to keep for each.'; box.append(h);
-  for (const c of conflicts) {
-    const row = document.createElement('fieldset'); const lg = document.createElement('legend'); lg.textContent = c.label; row.append(lg);
-    for (const [who, text] of [['local', c.local], ['cloud', c.cloud]]) {
-      const l = document.createElement('label'); const r = document.createElement('input'); r.type = 'radio'; r.name = `pick-${c.label}`; r.onchange = () => { picks[c.label] = who; go.disabled = Object.keys(picks).length < conflicts.length; };
-      const pre = document.createElement('pre'); pre.textContent = `${who === 'local' ? 'Keep local' : 'Keep cloud'} (${text.length} chars)\n${text.slice(0, 400)}${text.length > 400 ? '…' : ''}`; l.append(r, pre); row.append(l);
-    }
-    box.append(row);
-  }
-  const go = document.createElement('button'); go.type = 'button'; go.textContent = 'Apply choices'; go.disabled = true; box.append(go);
-  go.onclick = async () => { go.disabled = true; try { await api('/api/agent/mode', { slug, mode, choices: picks }); box.textContent = ''; $('modeOut').textContent = `Now running on ${mode === 'cloud' ? 'Letta cloud' : 'the local model'}.`; } catch (e) { $('modeOut').textContent = e.message; go.disabled = false; } };
-}
-$('agentSel').addEventListener('change', () => paintMode().catch(() => {}));
-$('modeSel').onchange = async () => {
-  const slug = $('agentSel').value, mode = $('modeSel').value, out = $('modeOut'); out.textContent = 'Syncing…'; $('conflicts').textContent = '';
-  try {
-    if ($('modeKey').value) { await api('/api/settings', { letta: { apiKey: $('modeKey').value } }); $('modeKey').value = ''; }
-    const r = await api('/api/agent/mode', { slug, mode });
-    if (r.conflicts) { out.textContent = 'Memory differs on both sides.'; showConflicts(slug, mode, r.conflicts); }
-    else out.textContent = `Now running on ${mode === 'cloud' ? 'Letta cloud' : 'the local model'}. ${r.pushed?.length ? `Sent ${r.pushed.length} block(s) to Letta. ` : ''}${r.pulled?.length ? `Updated ${r.pulled.length} block(s) from Letta.` : ''}`;
-  } catch (e) { out.textContent = e.message; await paintMode(); }
-};
+fetch('/build.json').then((r) => r.json()).then((b) => { $('buildId').textContent = `build ${b.commit} · ${b.built.slice(0, 16).replace('T', ' ')} UTC`; document.title = `Alongside (${b.commit})`; }).catch(() => {});
 let authTimer = null;
 function paintAuth(a) {
   $('authIn').hidden = a.signedIn; $('authOut').hidden = !a.signedIn;
@@ -249,13 +224,14 @@ $('modelDel').onclick = async () => {
     status = { ...status, ...(await api('/api/status')) }; await showModel(status.model?.file ?? ROXANNE_RIG.file); await refreshModels(status.model?.file); $('modelOut').textContent = 'Removed.'; }
   catch (e) { $('modelOut').textContent = `Remove failed: ${e.message}`; }
 };
-$('impBtn').onclick = async () => {
-  const out = $('impOut'); out.textContent = 'Importing… this can take a while for long histories.'; $('impBtn').disabled = true;
+$('voiceTest').onclick = async () => {
+  const out = $('voiceOut'); out.textContent = 'Testing…'; $('voiceTest').disabled = true;
   try {
-    const r = await api('/api/letta/import', { baseUrl: $('impUrl').value.trim(), apiKey: $('impKey').value });
-    out.textContent = r.results.length ? r.results.map((x) => `${x.name}: ${x.blocks} memory blocks, ${x.messages} messages${x.agentFile ? ', agent file saved' : ''}`).join('\n') : 'No agents found on that server.';
-    $('impKey').value = ''; await refreshAgents($('agentSel').value);
-  } catch (e) { out.textContent = `Import failed: ${e.message}`; } finally { $('impBtn').disabled = false; }
+    const on = document.querySelector('[name="voice.enabled"]')?.checked;
+    if (on) { await api('/api/settings', { voice: { enabled: true, python: document.querySelector('[name="voice.python"]').value || 'python', port: Number(document.querySelector('[name="voice.port"]').value) || 5200 } }); status = { ...status, ...(await api('/api/status')) }; await speakConverted('Hello. This is my voice.'); out.textContent = 'Roxanne voice is working.'; }
+    else if (!('speechSynthesis' in window) || !speechSynthesis.getVoices().length) out.textContent = 'This system has no speech voices installed (Windows Settings > Time & language > Speech).';
+    else { speakSystem('Hello. This is the system voice.'); out.textContent = 'Playing the system voice.'; }
+  } catch (e) { out.textContent = `Voice failed: ${e.message}`; } finally { $('voiceTest').disabled = false; }
 };
 $('syncBtn').onclick = async () => {
   const out = $('syncOut'); out.textContent = 'Syncing…'; $('syncBtn').disabled = true;

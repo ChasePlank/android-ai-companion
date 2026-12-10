@@ -1,8 +1,6 @@
-// LLM providers. Both return the assistant's plain reply text.
+// LLM provider. Returns the assistant's plain reply text.
 //   openai: any OpenAI-compatible /chat/completions server (Ollama, LM Studio, Docker Model Runner, the
 //           same 127.0.0.1:12434 server the Android app uses). Persona and memory go in the system prompt.
-//   letta:  a Letta agent over its REST API. The agent keeps its own persona, memory and tools server-side,
-//           so only the user's message is sent. Not yet exercised against a live Letta server.
 
 const MAX_REPLY_BYTES = 262144;
 
@@ -68,27 +66,6 @@ export async function chatOpenAI({ settings, system, history, user, signal, fetc
   const content = stripThink(msg.content);
   if (!content) throw new Error('Model server returned an empty reply');
   return content;
-}
-
-export function lettaText(content) {
-  if (typeof content === 'string') return content;
-  if (Array.isArray(content)) return content.map((p) => (typeof p === 'string' ? p : p?.text ?? '')).join('');
-  return '';
-}
-
-export async function chatLetta({ settings, user, preamble, signal, fetchImpl = fetch }) {
-  const l = settings.letta;
-  if (!l.agentId) throw new Error('Letta agent ID is not set');
-  const base = l.baseUrl.replace(/\/+$/, '');
-  const res = await fetchImpl(`${base}/v1/agents/${encodeURIComponent(l.agentId)}/messages`, {
-    method: 'POST', signal,
-    headers: { 'Content-Type': 'application/json', ...(l.apiKey ? { Authorization: `Bearer ${l.apiKey}` } : {}) },
-    body: JSON.stringify({ messages: [{ role: 'user', content: preamble ? `${preamble}\n\n${user}` : user }], streaming: false }),
-  });
-  const j = await readJson(res, 'Letta');
-  const reply = (j.messages ?? []).filter((m) => m.message_type === 'assistant_message').map((m) => lettaText(m.content)).join('\n').trim();
-  if (!reply) throw new Error('Letta agent produced no assistant_message (it may have only called tools)');
-  return reply;
 }
 
 export { stripThink };

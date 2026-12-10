@@ -83,6 +83,30 @@
       {
         "from": "../marie_nsfw.glb",
         "to": "models/marie_nsfw.glb"
+      },
+      {
+        "from": "voice/roxy_voice.py",
+        "to": "voice/roxy_voice.py"
+      },
+      {
+        "from": "voice/requirements.txt",
+        "to": "voice/requirements.txt"
+      },
+      {
+        "from": "../tools/generate_roxy_baseline.py",
+        "to": "voice/tools/generate_roxy_baseline.py"
+      },
+      {
+        "from": "../tools/test_roxy_sentence.py",
+        "to": "voice/tools/test_roxy_sentence.py"
+      },
+      {
+        "from": "../tools/export_roxy_with_attention_fix.py",
+        "to": "voice/tools/export_roxy_with_attention_fix.py"
+      },
+      {
+        "from": "../tools/export_roxy_synthesizer.py",
+        "to": "voice/tools/export_roxy_synthesizer.py"
       }
     ],
     "win": {

@@ -18,6 +18,12 @@ app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(
 // The app is now called Alongside; keep reading the data folder earlier builds created.
 app.setPath('userData', path.join(app.getPath('appData'), 'Roxanne Companion'));
 
+if (packaged) { // the voice engine ships as plain files next to the app; its downloaded models live in the data folder
+  process.env.ROXY_VOICE_SCRIPT ||= path.join(process.resourcesPath, 'voice', 'roxy_voice.py');
+  process.env.ROXY_TOOLS_DIR ||= path.join(process.resourcesPath, 'voice', 'tools');
+  process.env.ROXY_VOICE_DIR ||= path.join(app.getPath('appData'), 'Roxanne Companion', 'voice-data');
+}
+
 app.whenReady().then(async () => {
   const store = new Store({
     dataDir: app.getPath('userData'),

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 import { startServer } from '../server/server.js';
 import { Store } from '../server/store.js';
-import { chatLetta, lettaText } from '../server/llm.js';
 
 const mk = (llm, fetchImpl) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rx-'));
@@ -47,15 +46,6 @@ test('settings mask secrets and do not overwrite them with the mask', async () =
   await (await post(port, '/api/settings', { openai: { apiKey: '••••', model: 'm' } })).text();
   assert.equal(store.settings().openai.apiKey, 'sk-real'); assert.equal(store.settings().openai.model, 'm');
   server.closeAllConnections(); server.close();
-});
-test('letta provider: sends only the user message, reads assistant_message', async () => {
-  let req;
-  const fetchImpl = async (url, init) => { req = { url, body: JSON.parse(init.body) }; return new Response(JSON.stringify({ messages: [{ message_type: 'reasoning_message', reasoning: 'x' }, { message_type: 'assistant_message', content: [{ type: 'text', text: 'Hello [BLINK]' }] }] })); };
-  const out = await chatLetta({ settings: { letta: { baseUrl: 'https://l.example/', agentId: 'agent-1', apiKey: 'k' } }, user: 'hi', preamble: 'NOTE', fetchImpl });
-  assert.equal(out, 'Hello [BLINK]');
-  assert.equal(req.url, 'https://l.example/v1/agents/agent-1/messages');
-  assert.equal(req.body.messages[0].content, 'NOTE\n\nhi');
-  assert.equal(lettaText('s'), 's');
 });
 test('memory sync: pushes to GitHub with sha, restores when local file is missing', async () => {
   const calls = [];

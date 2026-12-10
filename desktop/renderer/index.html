@@ -29,20 +29,14 @@
   <div class="row"><button type="button" id="nodeClose">Done</button></div>
 </div></dialog>
 <dialog id="settings"><form method="dialog" id="settingsForm">
-  <h3>Settings</h3>
+  <h3>Settings <small id="buildId"></small></h3>
   <label>Agent <select name="activeAgent" id="agentSel"><option value="">Roxanne (built-in)</option></select></label>
-  <div id="modeRow" hidden><label>Runs on <select id="modeSel"><option value="local">Local model</option><option value="cloud">Letta cloud (synced automatically)</option></select></label>
-    <label>Letta API key <input type="password" id="modeKey" autocomplete="off" placeholder="only needed for cloud"></label>
-    <div id="modeOut" role="status"></div><div id="conflicts"></div></div>
-  <label>Brain <select name="provider"><option value="openai">Local / OpenAI-compatible model</option><option value="letta">Letta agent</option></select></label>
   <fieldset data-for="openai"><legend>Model server</legend>
     <label>Base URL <input name="openai.baseUrl"></label><label>Model <select name="openai.model" id="llmSel"></select> <button type="button" id="llmRefresh">Find models</button></label><small id="llmOut"></small><label>Context window (tokens) <input name="openai.numCtx" type="number" min="512" step="512"></label><label>API key (optional) <input name="openai.apiKey" type="password"></label></fieldset>
-  <fieldset data-for="letta"><legend>Letta</legend>
-    <label>Server URL <input name="letta.baseUrl"></label><label>Agent ID <input name="letta.agentId"></label><label>API key <input name="letta.apiKey" type="password"></label></fieldset>
   <fieldset><legend>Owner sign-in</legend>
     <div id="authState">Checking…</div>
     <div class="row"><button type="button" id="authIn">Sign in with GitHub</button><button type="button" id="authOut" hidden>Sign out</button></div>
-    <small>Signing in links Letta agents, memory and repo access to your own GitHub account.</small></fieldset>
+    <small>Signing in links her memory and repo access to your own GitHub account.</small></fieldset>
   <fieldset><legend>3D model</legend>
     <label>Active model <select id="modelSel"></select></label>
     <div class="row"><button type="button" id="modelImp">Import .glb…</button><button type="button" id="modelDel">Remove imported model</button><input type="file" id="modelFile" accept=".glb" hidden></div>
@@ -53,10 +47,7 @@
     <div id="relRow" hidden><label>Test relationship <select id="relChar"></select> <select id="relLevel"></select></label> <button type="button" id="relOff">Use real level</button></div>
     <small>Five wrong passwords lock developer mode until a full reset.</small></fieldset>
   <fieldset><legend>Reset</legend><button type="button" id="fullReset">Full reset…</button>
-    <small>Wipes chat history, relationship levels and node calibration, and disconnects Letta agents and GitHub. Her memory and your Letta agents are kept.</small></fieldset>
-  <fieldset><legend>Import agents from Letta</legend>
-    <label>Server URL <input id="impUrl" value="https://api.letta.com"></label><label>API key (used once, not saved) <input id="impKey" type="password" autocomplete="off"></label>
-    <div class="row"><button type="button" id="impBtn">Import all agents</button></div><div id="impOut" role="status"></div></fieldset>
+    <small>Wipes chat history, relationship levels and node calibration, and disconnects GitHub. Her memory is kept.</small></fieldset>
   <fieldset><legend>Agent tools (local model only)</legend>
     <label><input type="checkbox" name="tools.enabled"> Let the agent use tools</label>
     <label>Folders it may read (one absolute path per line) <textarea id="roots" rows="3" placeholder="C:\Users\you\code"></textarea></label>
@@ -71,7 +62,7 @@
     <small>Uses the token below (needs read/write access to that repo's contents). Both devices merge their edits; nothing is deleted.</small></fieldset>
   <label>Memory sync token (private roxanne-memory repo, optional) <input name="memoryToken" type="password"></label>
   <label><input type="checkbox" name="speech"> Speak replies</label>
-  <fieldset><legend>Roxanne voice</legend><label><input type="checkbox" name="voice.enabled"> Use Roxanne's converted voice (otherwise the system voice)</label><label>Python <input name="voice.python"></label><label>Port <input name="voice.port" type="number"></label><small>One-time: <code>python voice/roxy_voice.py setup</code> after <code>pip install -r voice/requirements.txt</code>.</small></fieldset>
+  <fieldset><legend>Roxanne voice</legend><label><input type="checkbox" name="voice.enabled"> Use Roxanne's converted voice (otherwise the system voice)</label><label>Python <input name="voice.python"></label><label>Port <input name="voice.port" type="number"></label><small>Needs Python 3.10+ with the packages in <code>voice/requirements.txt</code> (installed with pip), then a one-time <code>python roxy_voice.py setup</code> from the app's <code>resources/voice</code> folder. Without it, replies use your system voice.</small><div class="row"><button type="button" id="voiceTest">Test voice</button></div><div id="voiceOut" role="status"></div></fieldset>
   <div class="row"><button value="save" id="saveSettings">Save</button><button value="cancel">Cancel</button></div>
 </form></dialog>
 <script src="app.js"></script>
