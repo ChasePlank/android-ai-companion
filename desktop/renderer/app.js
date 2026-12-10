@@ -160,8 +160,9 @@ function paintAuth(a) {
 async function refreshAuth() { const a = await api('/api/auth'); paintAuth(a); return a; }
 async function afterAuthChange() { status = { ...status, ...(await api('/api/status')) }; await refreshAgents(); await refreshModels(); }
 $('authIn').onclick = async () => {
+  $('authState').textContent = 'Contacting GitHub…'; $('authIn').disabled = true;
   try {
-    const s = await api('/api/auth/start', {}); window.open(s.verificationUri, '_blank');
+    const s = await api('/api/auth/start', {}); $('authIn').disabled = false; window.open(s.verificationUri, '_blank');
     $('authState').textContent = `Enter code ${s.userCode} at ${s.verificationUri}`; let wait = (s.interval || 5) * 1000;
     clearTimeout(authTimer);
     const tick = async () => {
@@ -172,7 +173,7 @@ $('authIn').onclick = async () => {
       } catch (e) { $('authState').textContent = e.message; }
     };
     authTimer = setTimeout(tick, wait);
-  } catch (e) { $('authState').textContent = e.message; }
+  } catch (e) { $('authState').textContent = e.message; $('authIn').disabled = false; }
 };
 $('authOut').onclick = async () => { clearTimeout(authTimer); paintAuth(await api('/api/auth/logout', {})); await afterAuthChange(); };
 $('modelSel').onchange = () => useModel($('modelSel').value).catch((e) => { $('modelOut').textContent = e.message; });

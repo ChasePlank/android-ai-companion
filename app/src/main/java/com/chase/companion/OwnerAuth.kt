@@ -66,7 +66,7 @@ internal object OwnerAuth {
     fun start(): Device {
         check(configured()) { "Sign-in is not set up in this build (no GitHub OAuth Client ID)." }
         val j = post("https://github.com/login/device/code", JSONObject().put("client_id", CLIENT_ID).put("scope", SCOPES))
-        if (!j.has("device_code")) throw java.io.IOException(j.optString("error_description", j.optString("error", "GitHub refused the request")))
+        if (!j.has("device_code")) throw java.io.IOException(if (j.optString("error") == "device_flow_disabled") "GitHub sign-in is switched off for this app. In the GitHub OAuth App settings, tick Enable Device Flow and save." else j.optString("error_description", j.optString("error", "GitHub refused the request")))
         return Device(j.getString("user_code"), j.getString("verification_uri"), j.getString("device_code"), j.optInt("interval", 5), System.currentTimeMillis() + j.optInt("expires_in", 900) * 1000L)
     }
     /** Step 2 (background thread): waits for approval. Returns the login, or throws with a readable reason. */

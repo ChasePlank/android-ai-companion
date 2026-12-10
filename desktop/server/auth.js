@@ -39,7 +39,7 @@ export function createAuth({ store, fetchImpl = fetch, env = process.env, owner 
     async start() {
       if (!clientId()) throw Object.assign(new Error('Sign-in is not set up in this build (no GitHub OAuth Client ID).'), { code: 400 });
       const r = await fetchImpl('https://github.com/login/device/code', { method: 'POST', headers: J, body: JSON.stringify({ client_id: clientId(), scope: SCOPES }) });
-      const j = await r.json(); if (!r.ok || !j.device_code) throw new Error(j.error_description || j.error || `GitHub returned ${r.status}`);
+      const j = await r.json(); if (!r.ok || !j.device_code) throw new Error(j.error === 'device_flow_disabled' ? 'GitHub sign-in is switched off for this app. In the GitHub OAuth App settings, tick Enable Device Flow and save.' : (j.error_description || j.error || `GitHub returned ${r.status}`));
       st.error = null; st.pending = { deviceCode: j.device_code, userCode: j.user_code, uri: j.verification_uri, interval: j.interval ?? 5, expires: Date.now() + (j.expires_in ?? 900) * 1000 };
       return { userCode: j.user_code, verificationUri: j.verification_uri, interval: st.pending.interval, expiresIn: j.expires_in };
     },

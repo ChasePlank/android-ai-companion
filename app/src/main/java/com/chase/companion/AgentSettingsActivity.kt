@@ -56,7 +56,7 @@ class AgentSettingsActivity : Activity() {
                 OwnerAuth.await(this, d); runOnUiThread { paintAuth() }
             } catch (e: Exception) { runOnUiThread { paintAuth(e.message ?: "Sign-in failed"); authBtn.isEnabled = true } } }.start()
         }
-        note("Signing in links your agents, memory and repos to your own GitHub account. Roxanne's original files only unlock for the owner. The code is copied for you.")
+        note("Signing in links your agents, memory and repos to your own GitHub account. The code is copied for you.")
         paintAuth()
 
         h("Roxy on your phone")
