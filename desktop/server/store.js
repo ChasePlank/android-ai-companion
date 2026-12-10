@@ -48,6 +48,11 @@ export class Store {
   #p(...a) { return path.join(this.dir, ...a); }
   modelsDir() { const d = this.#p('models'); fs.mkdirSync(d, { recursive: true }); return d; }
   userModels() { return fs.readdirSync(this.modelsDir()).filter((f) => /\.glb$/i.test(f)).sort(); }
+  // ---- imported backgrounds (2D images, 3D scene .glb) and saved animations (one JSON file per model) ----
+  backgroundsDir() { const d = this.#p('backgrounds'); fs.mkdirSync(d, { recursive: true }); return d; }
+  userBackgrounds() { return fs.readdirSync(this.backgroundsDir()).filter((f) => /\.(png|jpe?g|webp|gif|glb)$/i.test(f)).sort(); }
+  animations(file) { try { const o = JSON.parse(fs.readFileSync(path.join(this.#p('animations'), `${encodeURIComponent(file)}.json`), 'utf8')); return o && typeof o === 'object' ? o : {}; } catch { return {}; } }
+  saveAnimations(file, lib) { fs.mkdirSync(this.#p('animations'), { recursive: true }); fs.writeFileSync(path.join(this.#p('animations'), `${encodeURIComponent(file)}.json`), JSON.stringify(lib, null, 2)); }
   #asset(name) { if (this.notOwner) return null; try { return fs.readFileSync(path.join(this.assets, name), 'utf8'); } catch { return null; } }
 
   #rawSettings() {
@@ -64,7 +69,7 @@ export class Store {
     return s;
   }
   saveSettings(patch, { internal = false } = {}) {
-    const allowed = [...(internal ? ['dev', 'relationship', 'devOverride'] : []), 'provider', 'openai', 'letta', 'memoryToken', 'speech', 'activeAgent', 'tools', 'sync', 'voice', 'activeModel', 'agentModes', 'meshHidden'];
+    const allowed = [...(internal ? ['dev', 'relationship', 'devOverride'] : []), 'provider', 'openai', 'letta', 'memoryToken', 'speech', 'activeAgent', 'tools', 'sync', 'voice', 'activeModel', 'agentModes', 'meshHidden', 'background'];
     const ownerOnly = ['letta', 'memoryToken', 'activeAgent', 'tools', 'sync'];
     const clean = Object.fromEntries(Object.entries(patch ?? {}).filter(([k]) => allowed.includes(k) && !(this.guest && ownerOnly.includes(k))));
     if (this.guest && clean.provider === 'letta') delete clean.provider;
@@ -139,9 +144,9 @@ export class Store {
     const hist = [path.join(this.#p('letta'), 'history')];
     if (fs.existsSync(this.agentsDir())) for (const d of fs.readdirSync(this.agentsDir())) hist.push(path.join(this.agentsDir(), d, 'history'));
     for (const h of hist) fs.rmSync(h, { recursive: true, force: true });
-    fs.rmSync(this.#p('calibration'), { recursive: true, force: true });
+    fs.rmSync(this.#p('calibration'), { recursive: true, force: true }); fs.rmSync(this.#p('animations'), { recursive: true, force: true });
     const cur = this.#rawSettings();
-    const next = { ...cur, relationship: {}, dev: { enabled: false, fails: 0, locked: false }, devOverride: { on: false, scores: {} }, meshHidden: {}, activeModel: '', provider: 'openai', activeAgent: '', agentModes: {},
+    const next = { ...cur, relationship: {}, dev: { enabled: false, fails: 0, locked: false }, devOverride: { on: false, scores: {} }, meshHidden: {}, background: 'default', activeModel: '', provider: 'openai', activeAgent: '', agentModes: {},
       letta: { ...cur.letta, apiKey: '', agentId: '' }, tools: { ...cur.tools, githubToken: '', enabled: false } };
     fs.writeFileSync(this.#p('settings.json'), JSON.stringify(next, null, 2));
   }

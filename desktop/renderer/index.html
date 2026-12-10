@@ -5,7 +5,7 @@
 <main>
   <section id="stage"><canvas id="view"></canvas><div id="banner" hidden></div></section>
   <aside id="chat">
-    <header><select id="charSel" title="Character"></select><label id="nudeBox" hidden><input type="checkbox" id="nudeChk"> Nude variant</label><span id="state"></span><button id="nodesBtn" title="Nodes (pose defaults and limits)">Nodes</button><button id="settingsBtn" title="Settings">⚙</button></header>
+    <header><select id="charSel" title="Character"></select><label id="nudeBox" hidden><input type="checkbox" id="nudeChk"> Nude variant</label><span id="state"></span><button id="animBtn" title="Saved animations">Animations</button><button id="bgBtn" title="Background">Background</button><button id="nodesBtn" title="Nodes (pose defaults and limits)">Nodes</button><button id="settingsBtn" title="Settings">⚙</button></header>
     <details id="partsBox" hidden><summary>Parts (show or hide meshes)</summary><div id="parts"></div><button type="button" id="partsAll">Show all</button></details>
     <div id="log" role="log" aria-live="polite"></div>
     <div id="approvals"></div>
@@ -14,6 +14,26 @@
       <div class="row"><button id="send" type="submit">Send</button><button id="stop" type="button" hidden>Stop</button><button id="stopVoice" type="button" hidden>Stop voice</button><button id="clear" type="button">Clear</button></div></form>
   </aside>
 </main>
+<dialog id="animDlg"><div id="animPanel">
+  <h3>Animations</h3><small>Everything she performs is kept here per character. Her edits apply right away and are announced in chat; Revert goes back one version.</small>
+  <select id="animList" size="7"></select><div id="animInfo"></div>
+  <div class="row"><button type="button" id="aPlay">Play</button><button type="button" id="aRev">Revert</button><button type="button" id="aRen">Rename</button><button type="button" id="aDel">Delete</button><button type="button" id="aNew">New</button></div>
+  <fieldset id="aEdit" hidden><legend id="aEditTitle">Edit</legend>
+    <label>Name <input id="aName" autocomplete="off"></label>
+    <label>Frame <select id="aFrame"></select></label>
+    <div class="row"><label>Move (s) <input id="aMove" type="number" step="0.05" min="0.1" max="4"></label><label>Hold (s) <input id="aHold" type="number" step="0.05" min="0" max="4"></label></div>
+    <div id="aRows"></div>
+    <div class="row"><select id="aNodePick"></select><button type="button" id="aAddNode">Add joint</button></div>
+    <div class="row"><button type="button" id="aAddFrame">Add frame</button><button type="button" id="aDelFrame">Remove frame</button><button type="button" id="aTry">Try</button><button type="button" id="aSave">Save</button></div>
+  </fieldset>
+  <div class="row"><button type="button" id="animClose">Close</button></div>
+</div></dialog>
+<dialog id="bgDlg"><div id="bgPanel">
+  <h3>Background</h3><small>2D colours and images, or 3D scenes. She can change it too when you ask. Import your own image (.png .jpg .webp .gif) or a 3D scene (.glb).</small>
+  <select id="bgList" size="9"></select>
+  <div class="row"><button type="button" id="bgUse">Use</button><button type="button" id="bgImp">Import</button><button type="button" id="bgDel">Delete imported</button><button type="button" id="bgClose">Close</button></div>
+  <input type="file" id="bgFile" accept=".png,.jpg,.jpeg,.webp,.gif,.glb" hidden><div id="bgMsg"></div>
+</div></dialog>
 <dialog id="nodeDlg"><div id="nodePanel">
   <h3>Nodes</h3><small>Set a default pose (fixes the generic T-pose) and the furthest each node may move on each axis, so animations stop clipping into other parts. Limits are per node and per model.</small>
   <input id="nodeFilter" placeholder="Filter nodes by name" autocomplete="off"><select id="nodeList" size="8"></select>

@@ -77,6 +77,8 @@ test('tools: nothing is exposed until enabled and a folder is allowed', () => {
   process.env.GITHUB_TOKEN = '';
   assert.ok(!names().includes('run_command') && !names().includes('github_list_repos'));
   store.saveSettings({ tools: { enabled: false } });
+  assert.deepEqual(names(), ['web_search', 'web_fetch']); // read-only web lookup stays on unless switched off
+  store.saveSettings({ tools: { web: false } });
   assert.deepEqual(names(), []);
 });
 test('tools: writes need approval; denial changes nothing; approval writes', async () => {

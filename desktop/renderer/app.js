@@ -84,6 +84,10 @@ async function send(text) {
     const r = await api('/api/chat', { message: text });
     add('bot', r.text);
     for (const m of r.relationshipMessages ?? []) add('sys', m);
+    for (const m of r.announcements ?? []) add('sys', m);
+    if (r.rigChanged) { const cal = await api(`/api/calibration?file=${encodeURIComponent(status.model.file)}`).catch(() => null); if (cal) { viewer.setRig(cal.rig); viewer.applyDefaults(); } }
+    if (r.background) viewer.setBackground(r.background).catch(() => {});
+    if (r.animsChanged && $('animDlg').open) animRefresh().catch(() => {});
     if (r.model) { status = { ...status, ...(await api('/api/status')) }; await showModel(r.model); await refreshModels(r.model); }
     viewer.play(r.actions);
     $('debugLog').textContent = JSON.stringify({ actions: r.actions.map((a) => a.id ?? a.type), warnings: r.warnings, memorySaved: r.memorySaved, tools: r.toolLog }, null, 1);
@@ -138,7 +142,7 @@ async function paintDev() {
   if (j.dev) { const rc = $('relChar'), rl = $('relLevel'); const prev = rc.value; rc.length = 0; rl.length = 0; for (const c of characters) rc.append(new Option(c.name, c.name)); if (prev) rc.value = prev; for (const l of j.levels) rl.append(new Option(l.name, l.score)); const sc = j.override?.on ? (j.override.scores?.[rc.value] ?? 100) : 100; rl.value = [...rl.options].reverse().find((o) => Number(o.value) <= sc)?.value ?? 100; }
 }
 $('devOn').onclick = async () => { try { await api('/api/dev', { password: $('devPw').value }); $('devPw').value = ''; await paintDev(); await refreshModels(); } catch (e) { $('devState').textContent = e.message; } };
-$('devOff').onclick = async () => { await api('/api/dev', { off: true }); await paintDev(); const cur = status.model?.file; await useModel(characters.find((c) => c.nude === cur)?.file ?? cur); };
+$('devOff').onclick = async () => { await api('/api/dev', { off: true }); await paintDev(); const cur = status.model?.file; status = { ...status, ...(await api('/api/status')) }; const c = characters.find((x) => x.nude === cur); await useModel(c ? c.file : status.model?.file); };
 $('relLevel').onchange = async () => { await api('/api/relationship', { name: $('relChar').value, score: Number($('relLevel').value) }); await refreshModels(status.model?.file); };
 $('relChar').onchange = () => paintDev();
 $('relOff').onclick = async () => { await api('/api/relationship', { off: true }); await paintDev(); await refreshModels(status.model?.file); };
@@ -156,6 +160,8 @@ async function boot() {
   $('banner').hidden = status.persona || !status.owner;
   if (!status.persona) $('banner').textContent = 'Roxanne’s persona and memory have not been loaded yet, so a generic prompt is in use. Sign in with GitHub in Settings.';
   await showModel(status.model?.file ?? ROXANNE_RIG.file); await refreshHeader(undefined, status.model?.file).catch(() => {});
+  viewer.onError = (m) => add('err', m);
+  await applyBackground().catch(() => {});
   window.__companion = { viewer, send };
 }
 
@@ -328,3 +334,76 @@ $('nCopy').onclick = async () => { const from = $('nodeFrom').value; if (!from) 
 $('nExp').onclick = async () => { const j = await api('/api/calibration/export'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(j, null, 2)], { type: 'application/json' })); a.download = 'alongside-calibration.json'; a.click(); };
 $('nImp').onclick = () => $('nFile').click();
 $('nFile').onchange = async () => { const f = $('nFile').files[0]; $('nFile').value = ''; if (!f) return; const r = await fetch('/api/calibration/import', { method: 'POST', headers: { 'X-Companion': '1', 'Content-Type': 'application/json' }, body: await f.text() }).then((x) => x.json()); await openNodes(); $('nodeInfo').textContent = r.error ?? `Imported ${r.imported.length} model profile(s); ${r.skipped.length} skipped (model not installed).`; };
+
+// ---- Backgrounds ----
+async function applyBackground() { const j = await api('/api/backgrounds'); await viewer.setBackground(j.backgrounds.find((b) => b.id === j.active)); }
+let bgs = [];
+async function bgPaint(active) {
+  const j = await api('/api/backgrounds'); bgs = j.backgrounds; const l = $('bgList'); l.length = 0;
+  for (const b of bgs) l.append(new Option(`${b.label}${b.id === (active ?? j.active) ? '  (in use)' : ''}${b.imported ? `  [imported ${b.kind === 'glb' ? '3D scene' : 'image'}]` : ''}`, b.id));
+  l.value = active ?? j.active;
+}
+$('bgBtn').onclick = () => { $('bgMsg').textContent = ''; bgPaint().then(() => $('bgDlg').show()).catch((e) => add('err', e.message)); };
+$('bgClose').onclick = () => $('bgDlg').close();
+$('bgUse').onclick = async () => { const id = $('bgList').value; if (!id) return; try { const r = await api('/api/backgrounds/select', { id }); await viewer.setBackground(r.background); await bgPaint(); } catch (e) { $('bgMsg').textContent = e.message; } };
+$('bgList').ondblclick = () => $('bgUse').click();
+$('bgImp').onclick = () => $('bgFile').click();
+$('bgFile').onchange = async () => {
+  const f = $('bgFile').files[0]; $('bgFile').value = ''; if (!f) return; $('bgMsg').textContent = `Importing ${f.name}…`;
+  try { const res = await fetch('/api/backgrounds?name=' + encodeURIComponent(f.name), { method: 'POST', headers: { 'X-Companion': '1', 'Content-Type': 'application/octet-stream' }, body: f }); const j = await res.json(); if (!res.ok) throw new Error(j.error); await applyBackground(); await bgPaint(); $('bgMsg').textContent = 'Imported and in use.'; }
+  catch (e) { $('bgMsg').textContent = e.message; }
+};
+$('bgDel').onclick = async () => {
+  const b = bgs.find((x) => x.id === $('bgList').value); if (!b?.imported) { $('bgMsg').textContent = 'Only imported backgrounds can be deleted.'; return; }
+  const res = await fetch('/api/backgrounds/' + encodeURIComponent(b.file), { method: 'DELETE', headers: { 'X-Companion': '1' } }); if (!res.ok) { $('bgMsg').textContent = (await res.json()).error; return; }
+  await applyBackground(); await bgPaint();
+};
+
+// ---- Animations ----
+const an = { file: null, rows: [], edit: null, nodes: [] };
+const selAnim = () => an.rows.find((r) => r.name === $('animList').value) ?? null;
+const animFile = () => status.model?.file ?? ROXANNE_RIG.file;
+const animPost = (body) => api('/api/animations', { file: an.file, ...body });
+function animInfoPaint() {
+  const a = selAnim(); $('aPlay').disabled = !a; $('aRev').disabled = !a?.canRevert; $('aRen').disabled = !a || a.origin === 'builtin'; $('aDel').disabled = !a || a.origin === 'builtin';
+  $('animInfo').textContent = a ? `${a.frames.length} frame(s), ${a.frames.reduce((s, f) => s + f.move + f.hold, 0).toFixed(1)} s, ${a.origin === 'builtin' ? 'built in' : a.origin === 'auto' ? 'kept automatically from something she did' : 'saved'}${a.edited ? ' (edited)' : ''}${a.versions ? `, ${a.versions} earlier version(s)` : ''}` : '';
+  if (a) animEditOpen(a, false);
+}
+function animPaint(keep) {
+  const l = $('animList'); l.length = 0; for (const r of an.rows) l.append(new Option(`${r.name}${r.origin === 'auto' ? '  (recent)' : r.origin === 'builtin' ? '  (built in)' : ''}${r.edited ? '  *' : ''}`, r.name));
+  if (keep && an.rows.some((r) => r.name === keep)) l.value = keep; animInfoPaint();
+}
+async function animRefresh(keep) { an.file = animFile(); const j = await api(`/api/animations?file=${encodeURIComponent(an.file)}`); an.rows = j.animations; animPaint(keep ?? $('animList').value); }
+$('animBtn').onclick = async () => {
+  try { an.file = animFile(); const cal = await api(`/api/calibration?file=${encodeURIComponent(an.file)}`); an.nodes = viewer.boneNames().filter((n) => cal.nodes.includes(n)); await animRefresh(); $('animDlg').show(); } catch (e) { add('err', e.message); }
+};
+$('animClose').onclick = () => { $('animDlg').close(); };
+$('animList').onchange = animInfoPaint;
+$('aPlay').onclick = () => { const a = selAnim(); if (a) viewer.play([{ type: 'animation', id: `gesture:${a.name}`, frames: a.frames, speed: a.speed }]); };
+const animDo = async (body, keep) => { try { const j = await animPost(body); an.rows = j.animations; animPaint(keep); } catch (e) { $('animInfo').textContent = e.message; } };
+$('aRev').onclick = () => { const a = selAnim(); if (a) animDo({ op: 'revert', name: a.name }, a.name); };
+$('aDel').onclick = () => { const a = selAnim(); if (a && confirm(`Delete "${a.name}"?`)) animDo({ op: 'delete', name: a.name }); };
+$('aRen').onclick = () => { const a = selAnim(); const to = a && prompt('New name', a.name); if (to) animDo({ op: 'rename', name: a.name, to }, to.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_')); };
+$('aNew').onclick = () => animEditOpen({ name: '', frames: [{ move: 0.4, hold: 0.2, nodes: {} }], speed: 1, isNew: true }, true);
+function animEditOpen(a, scroll) {
+  an.edit = { name: a.name, speed: a.speed ?? 1, frames: JSON.parse(JSON.stringify(a.frames)), frame: 0, isNew: !!a.isNew };
+  $('aEdit').hidden = false; $('aEditTitle').textContent = a.isNew ? 'New animation' : `Edit "${a.name}"`; $('aName').value = a.name; $('aName').disabled = !a.isNew;
+  const pick = $('aNodePick'); pick.length = 0; for (const n of an.nodes) pick.append(new Option(n, n)); animFramePaint(); void scroll;
+}
+function animFramePaint() {
+  const e = an.edit, s = $('aFrame'); s.length = 0; e.frames.forEach((_, i) => s.append(new Option(`Frame ${i + 1}`, i))); s.value = e.frame;
+  const f = e.frames[e.frame]; $('aMove').value = f.move; $('aHold').value = f.hold; const box = $('aRows'); box.textContent = '';
+  for (const [n, xyz] of Object.entries(f.nodes)) {
+    const row = document.createElement('div'); row.className = 'arow'; const nm = document.createElement('span'); nm.textContent = n; nm.title = n; row.append(nm);
+    xyz.forEach((v, i) => { const inp = document.createElement('input'); inp.type = 'number'; inp.step = '1'; inp.value = v; inp.title = 'XYZ'[i]; inp.oninput = () => { f.nodes[n][i] = Number(inp.value) || 0; }; row.append(inp); });
+    const x = document.createElement('button'); x.type = 'button'; x.textContent = '×'; x.onclick = () => { delete f.nodes[n]; animFramePaint(); }; row.append(x); box.append(row);
+  }
+}
+$('aFrame').onchange = () => { an.edit.frame = Number($('aFrame').value); animFramePaint(); };
+$('aMove').oninput = () => { an.edit.frames[an.edit.frame].move = Number($('aMove').value) || 0.4; };
+$('aHold').oninput = () => { an.edit.frames[an.edit.frame].hold = Number($('aHold').value) || 0; };
+$('aAddNode').onclick = () => { const n = $('aNodePick').value; if (!n) return; const f = an.edit.frames[an.edit.frame]; f.nodes[n] ??= [...(viewer.rig.rest[n] ?? [0, 0, 0])]; animFramePaint(); };
+$('aAddFrame').onclick = () => { const e = an.edit; const f = JSON.parse(JSON.stringify(e.frames[e.frame])); e.frames.splice(e.frame + 1, 0, f); e.frame++; animFramePaint(); };
+$('aDelFrame').onclick = () => { const e = an.edit; if (e.frames.length < 2) return; e.frames.splice(e.frame, 1); e.frame = Math.min(e.frame, e.frames.length - 1); animFramePaint(); };
+$('aTry').onclick = () => viewer.play([{ type: 'animation', id: 'try', frames: an.edit.frames, speed: an.edit.speed }]);
+$('aSave').onclick = async () => { const e = an.edit; const name = e.isNew ? $('aName').value : e.name; await animDo({ op: 'save', name, frames: e.frames, speed: e.speed }, name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_')); };

@@ -53,8 +53,54 @@ export class RoxanneViewer {
     const box = new THREE.Box3().setFromObject(this.model); const size = box.getSize(new THREE.Vector3()); const c = box.getCenter(new THREE.Vector3());
     const dist = (Math.max(size.x, size.y, size.z) / 2) / Math.tan((this.camera.fov / 2) * RAD) * 1.25;
     this.controls.target.copy(c); this.camera.position.set(c.x, c.y, c.z + dist); this.camera.near = dist / 100; this.camera.far = dist * 20; this.camera.updateProjectionMatrix();
-    this.controls.update();
+    this.controls.update(); this.#buildBackdrop();
     return { missing, bones: this.bones.size };
+  }
+
+  // ---- backgrounds: 2D colour / gradient / image on the stage, or a 3D scene (built-in or imported .glb) around her ----
+  async setBackground(b) {
+    this.bg = b ?? null; const stage = this.canvas.parentElement; stage.style.backgroundColor = ''; stage.style.backgroundImage = '';
+    this.#dropBackdrop();
+    if (!b || b.id === 'default') return;
+    if (b.kind === 'css') { if (/gradient/.test(b.css)) stage.style.backgroundImage = b.css; else stage.style.backgroundColor = b.css; }
+    else if (b.kind === 'image') stage.style.backgroundImage = `url("${b.url}")`;
+    else await this.#buildBackdrop();
+  }
+  #dropBackdrop() {
+    if (this.backdrop) { this.scene.remove(this.backdrop); this.backdrop.traverse((o) => { o.geometry?.dispose?.(); [].concat(o.material ?? []).forEach((m) => m.dispose?.()); }); this.backdrop = null; }
+    this.scene.background = null; this.scene.fog = null;
+  }
+  async #buildBackdrop() {
+    const b = this.bg; if (!b || !this.model || (b.kind !== 'scene' && b.kind !== 'glb')) return;
+    this.#dropBackdrop(); const mine = (this.bgToken = (this.bgToken ?? 0) + 1);
+    const box = new THREE.Box3().setFromObject(this.model); const H = Math.max(box.getSize(new THREE.Vector3()).y, 0.1); const c = box.getCenter(new THREE.Vector3()); const floor = box.min.y;
+    const g = new THREE.Group(); const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, ...o });
+    const add = (geo, m, x, y, z) => { const mesh = new THREE.Mesh(geo, m); mesh.position.set(c.x + x, floor + y, c.z + z); g.add(mesh); return mesh; };
+    if (b.kind === 'glb') {
+      try {
+        const gltf = await new GLTFLoader().loadAsync(b.url); if (mine !== this.bgToken) return;
+        const sc = gltf.scene; const sb = new THREE.Box3().setFromObject(sc); const size = sb.getSize(new THREE.Vector3()); const k = (H * 6) / Math.max(size.x, size.y, size.z, 0.001); sc.scale.setScalar(k);
+        const nb = new THREE.Box3().setFromObject(sc); const nc = nb.getCenter(new THREE.Vector3()); sc.position.set(c.x - nc.x, floor - nb.min.y, c.z - nc.z); g.add(sc);
+      } catch (e) { this.onError?.(`Could not load the scene: ${e.message}`); return; }
+    } else if (b.id === 'room') {
+      const room = add(new THREE.BoxGeometry(H * 6, H * 3, H * 6), mat(0x8fa3b8, { side: THREE.BackSide }), 0, H * 1.5, 0);
+      add(new THREE.PlaneGeometry(H * 6, H * 6).rotateX(-Math.PI / 2), mat(0x7a5a3a), 0, 0.001, 0);
+      add(new THREE.CircleGeometry(H * 0.9, 48).rotateX(-Math.PI / 2), mat(0xa23b4a), 0, 0.004, 0);
+      add(new THREE.PlaneGeometry(H * 1.6, H * 1.1), new THREE.MeshBasicMaterial({ color: 0xdff1ff }), -H * 1.4, H * 1.5, -H * 2.98);
+      const lamp = new THREE.PointLight(0xffe2b0, H * 4, H * 8); lamp.position.set(c.x + H, floor + H * 2.4, c.z + H); g.add(lamp); void room;
+    } else if (b.id === 'stage') {
+      add(new THREE.BoxGeometry(H * 8, H * 3.5, H * 8), mat(0x111118, { side: THREE.BackSide }), 0, H * 1.7, 0);
+      add(new THREE.CylinderGeometry(H * 1.3, H * 1.35, H * 0.06, 48), mat(0x2c2c3a, { roughness: 0.4 }), 0, -H * 0.03, 0);
+      add(new THREE.PlaneGeometry(H * 5, H * 2.8), mat(0x7a1020), 0, H * 1.4, -H * 2.5);
+      [[0xff4060, -1.5], [0x40a0ff, 0], [0xffd040, 1.5]].forEach(([col, dx]) => { const s = new THREE.SpotLight(col, H * 30, H * 9, 0.35, 0.5); s.position.set(c.x + dx * H, floor + H * 3.2, c.z + H * 1.5); s.target.position.set(c.x, floor + H * 0.6, c.z); g.add(s, s.target); });
+    } else if (b.id === 'park') {
+      this.scene.background = new THREE.Color(0x9fd3ff); this.scene.fog = new THREE.Fog(0x9fd3ff, H * 6, H * 22);
+      add(new THREE.CircleGeometry(H * 30, 48).rotateX(-Math.PI / 2), mat(0x4f8f3a), 0, 0.001, 0);
+      add(new THREE.PlaneGeometry(H * 1.2, H * 30).rotateX(-Math.PI / 2), mat(0xc9b68a), 0, 0.004, 0);
+      for (let i = 0; i < 14; i++) { const a = i * 2.4, r = H * (3 + (i % 5) * 1.4); const x = Math.cos(a) * r, z = -Math.abs(Math.sin(a)) * r - H; add(new THREE.CylinderGeometry(H * 0.06, H * 0.09, H * 0.7, 8), mat(0x6b4a2a), x, H * 0.35, z); add(new THREE.ConeGeometry(H * 0.45, H * 1.3, 10), mat(0x2f7a3a), x, H * 1.3, z); }
+    }
+    if (mine !== this.bgToken) return; this.backdrop = g; this.scene.add(g);
+    this.camera.far = Math.max(this.camera.far, H * 60); this.camera.updateProjectionMatrix();
   }
   setRig(rig) { this.rig = rig; this.player.rig = rig; }
   setOrientation(xyz) { if (this.model) this.model.rotation.set(...(xyz ?? [0, 0, 0]).map((d) => d * RAD)); }

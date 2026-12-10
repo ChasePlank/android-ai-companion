@@ -39,6 +39,29 @@ const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const GH_PATH = (p) => { if (typeof p !== 'string' || p.includes('..') || p.startsWith('/') || p.includes('\\')) throw new Error('Bad path'); return p.split('/').map(encodeURIComponent).join('/'); };
 const BRANCH = /^[A-Za-z0-9_./-]{1,100}$/;
 
+const WEB_UA = 'Mozilla/5.0 (compatible; RoxanneCompanion/1.0)';
+const PRIVATE_HOST = /^(localhost|.*\.local|.*\.internal|0\.0\.0\.0|127\..*|10\..*|192\.168\..*|169\.254\..*|172\.(1[6-9]|2\d|3[01])\..*|\[?(::1?|fe80:.*|f[cd][0-9a-f]{2}:.*)\]?)$/i;
+/** Only public http(s) pages; the model can never point the fetch at this machine or the local network. */
+export function publicUrl(raw) {
+  let u; try { u = new URL(String(raw)); } catch { throw new Error('Bad URL'); }
+  if (!/^https?:$/.test(u.protocol) || u.username || u.password) throw new Error('Only plain http(s) URLs are allowed');
+  if (PRIVATE_HOST.test(u.hostname) || !u.hostname.includes('.') && !u.hostname.startsWith('[')) throw new Error('That address is not public');
+  return u.toString();
+}
+const decode = (s) => s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'").replace(/&nbsp;/g, ' ');
+export function htmlToText(h) {
+  return decode(h.replace(/<(script|style|noscript|svg|head)[\s\S]*?<\/\1>/gi, ' ').replace(/<\/(p|div|li|h\d|tr|br)>|<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ' ')).replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
+}
+export function parseSearch(html) {
+  const out = []; const re = /<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi; let m;
+  while ((m = re.exec(html)) && out.length < 6) {
+    let href = decode(m[1]); const q = /[?&]uddg=([^&]+)/.exec(href); if (q) href = decodeURIComponent(q[1]); if (href.startsWith('//')) href = 'https:' + href;
+    const rest = html.slice(re.lastIndex); const next = rest.search(/class="result__a"/); const sn = /class="result__snippet"[^>]*>([\s\S]*?)<\/a>/i.exec(next < 0 ? rest : rest.slice(0, next));
+    out.push(`${out.length + 1}. ${htmlToText(m[2])}\n   ${href}\n   ${sn ? htmlToText(sn[1]) : ''}`);
+  }
+  return out.join('\n');
+}
+
 export function createTools({ store, approvals, fetchImpl = fetch, spawnImpl = spawn }) {
   const cfg = () => store.settings().tools;
   const roots = () => (cfg().roots ?? []).filter((r) => typeof r === 'string' && path.isAbsolute(r)).flatMap((r) => { try { return [fs.realpathSync(r)]; } catch { return []; } });
@@ -143,6 +166,21 @@ export function createTools({ store, approvals, fetchImpl = fetch, spawnImpl = s
         if (defaults.has(cur)) throw new Error(`Refusing to push the default branch (${cur}); use git_branch and open a pull request`);
         const log = (await git(['log', '--oneline', '-5'], d)).out; await ask('git_push', `PUSH branch ${cur} to origin\nrecent commits:\n${log}`);
         const r = await git(['push', '-u', 'origin', 'HEAD'], d, { auth: true, timeout: 180_000 }); return r.ok ? r.out || `Pushed ${cur}` : `Push failed: ${r.out}`; } },
+    // ---------------- web (read only) ----------------
+    web_search: { group: 'web', description: 'Search the web (DuckDuckGo) for facts, for example what a dance or pose looks like. Read only. Returns titles, links and snippets.', params: { query: { type: 'string' } }, required: ['query'],
+      run: async ({ query }, ctx) => {
+        if (typeof query !== 'string' || !query.trim() || query.length > 300) throw new Error('Bad query');
+        const res = await fetchImpl('https://html.duckduckgo.com/html/', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': WEB_UA }, body: `q=${encodeURIComponent(query)}`, signal: ctx?.signal ?? AbortSignal.timeout(15_000) });
+        if (!res.ok) throw new Error(`Search failed (${res.status})`); return parseSearch(await res.text()) || 'No results'; } },
+    web_fetch: { group: 'web', description: 'Fetch a public web page and return its text (read only, 12000 characters max). Private and local addresses are refused.', params: { url: { type: 'string' } }, required: ['url'],
+      run: async ({ url }, ctx) => {
+        let u = publicUrl(url); let res;
+        for (let hop = 0; hop < 4; hop++) { // redirects are followed by hand so each hop is checked as public
+          res = await fetchImpl(u, { headers: { 'User-Agent': WEB_UA, Accept: 'text/html,text/plain' }, redirect: 'manual', signal: ctx?.signal ?? AbortSignal.timeout(15_000) });
+          const loc = res.status >= 300 && res.status < 400 ? res.headers?.get?.('location') : null; if (!loc) break; u = publicUrl(new URL(loc, u).toString());
+        }
+        if (!res.ok) throw new Error(`Fetch failed (${res.status})`); const type = res.headers?.get?.('content-type') ?? ''; if (type && !/text|html|json|xml/i.test(type)) throw new Error('Not a text page');
+        return htmlToText((await res.text()).slice(0, 600_000)).slice(0, 12_000) || 'Empty page'; } },
     // ---------------- memory (imported agents) ----------------
     memory_append: { group: 'memory', description: 'Append a line to one of your memory blocks (e.g. human).', params: { label: { type: 'string' }, text: { type: 'string' } }, required: ['label', 'text'],
       run: ({ label, text }) => { const cur = store.readBlock(label) ?? ''; if (!store.blocks().includes(label) && label !== 'human') throw new Error(`No memory block "${label}". Blocks: ${store.blocks().join(', ')}`); if (typeof text !== 'string' || !text.trim() || text.length > 2000) throw new Error('Bad text'); store.writeBlock(label, cur + (cur === '' || cur.endsWith('\n') ? '' : '\n') + text.trim() + '\n'); return `Saved to ${label}`; } },
@@ -157,6 +195,7 @@ export function createTools({ store, approvals, fetchImpl = fetch, spawnImpl = s
     if (c.enabled && ghToken()) g.add('github');
     if (c.enabled && roots().length) g.add('git');
     if (store.active()) g.add('memory');
+    if (c.web !== false) g.add('web');
     return g;
   };
   return {

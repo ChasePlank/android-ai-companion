@@ -42,3 +42,11 @@ dialog::backdrop { background:#000a; }
 #typingBar i:nth-of-type(2) { animation-delay: .2s; }
 #typingBar i:nth-of-type(3) { animation-delay: .4s; }
 @keyframes typing-dot { 0%, 80%, 100% { opacity: .2; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+
+#stage { background-size: cover; background-position: center; }
+#animInfo, #bgMsg { font-size:12px; color:var(--dim); white-space:pre-wrap; min-height:1.4em; margin:6px 0; }
+#aRows .arow { display:grid; grid-template-columns: 1fr 58px 58px 58px 28px; gap:4px; align-items:center; margin:3px 0; font-size:12px; }
+#aRows .arow span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#aRows input { padding:3px; } #animPanel select, #bgPanel select { margin:6px 0; }
+#animDlg, #bgDlg, #nodeDlg { position:fixed; top:8px; left:8px; margin:0; width:min(440px,60vw); max-height:calc(100vh - 16px); overflow:auto; }
+#chat header { flex-wrap:wrap; } #chat header select { flex:1 1 130px; min-width:130px; width:auto; } #chat header button { padding:6px 10px; } #state { flex:0 1 auto; }
