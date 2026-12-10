@@ -64,7 +64,7 @@ export class Store {
     return s;
   }
   saveSettings(patch, { internal = false } = {}) {
-    const allowed = [...(internal ? ['dev', 'relationship'] : []), 'provider', 'openai', 'letta', 'memoryToken', 'speech', 'activeAgent', 'tools', 'sync', 'voice', 'activeModel', 'agentModes', 'meshHidden'];
+    const allowed = [...(internal ? ['dev', 'relationship', 'devOverride'] : []), 'provider', 'openai', 'letta', 'memoryToken', 'speech', 'activeAgent', 'tools', 'sync', 'voice', 'activeModel', 'agentModes', 'meshHidden'];
     const ownerOnly = ['letta', 'memoryToken', 'activeAgent', 'tools', 'sync'];
     const clean = Object.fromEntries(Object.entries(patch ?? {}).filter(([k]) => allowed.includes(k) && !(this.guest && ownerOnly.includes(k))));
     if (this.guest && clean.provider === 'letta') delete clean.provider;
@@ -127,6 +127,18 @@ export class Store {
     const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /^\d{4}-\d{2}\.jsonl$/.test(f)).sort().slice(-2) : [];
     for (const f of files) for (const l of fs.readFileSync(path.join(dir, f), 'utf8').split('\n')) { try { const o = JSON.parse(l); if ((o.role === 'user' || o.role === 'assistant') && typeof o.content === 'string') rows.push({ role: o.role, content: o.content }); } catch { /* skip */ } }
     return rows.slice(-n);
+  }
+
+  /** Full reset (the lockout punishment): chat history, relationship, dev state, calibration. Memory is kept; agents are disconnected, never deleted. */
+  fullReset() {
+    const hist = [path.join(this.#p('letta'), 'history')];
+    if (fs.existsSync(this.agentsDir())) for (const d of fs.readdirSync(this.agentsDir())) hist.push(path.join(this.agentsDir(), d, 'history'));
+    for (const h of hist) fs.rmSync(h, { recursive: true, force: true });
+    fs.rmSync(this.#p('calibration'), { recursive: true, force: true });
+    const cur = this.#rawSettings();
+    const next = { ...cur, relationship: {}, dev: { enabled: false, fails: 0, locked: false }, devOverride: { on: false, scores: {} }, meshHidden: {}, activeModel: '', provider: 'openai', activeAgent: '', agentModes: {},
+      letta: { ...cur.letta, apiKey: '', agentId: '' }, tools: { ...cur.tools, githubToken: '', enabled: false } };
+    fs.writeFileSync(this.#p('settings.json'), JSON.stringify(next, null, 2));
   }
 
   #token() { if (this.notOwner) return null; return (this.env.ROXANNE_MEMORY_TOKEN || this.settings().memoryToken || this.#asset('sync_token.txt') || this.sessionToken || '').trim() || null; }

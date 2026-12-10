@@ -11,5 +11,13 @@ export const CHARACTERS = [
   { name: 'Diane Foxington', file: 'km_diane_foxington_bikini_2.glb' },
   { name: 'Marie', file: 'marie_blender.glb', nude: 'marie_nsfw.glb' },
 ];
-export const LEVELS = [['Hate', 0], ['Dislike', 50], ['Acquaintance', 100], ['Teammate', 200], ['Friend', 300], ['Trusted Companion', 400], ['Close Friend', 500], ['Best Friend', 600], ['Confidant', 700], ['Partner', 800], ['Sweetheart', 900], ['Lover', 1000]];
-export const nudeUnlocked = (settings, name) => !!settings.dev?.enabled || ((v) => v >= 1000 && v <= 1099)(settings.relationship?.[name] ?? 100);
+import { LEVELS, START, isLover } from './relationship.js';
+export { LEVELS };
+/** Score used for gating: a developer test override (only while developer mode is on) wins over the real score. */
+export const effectiveScore = (settings, name) => {
+  const o = settings.devOverride;
+  if (settings.dev?.enabled && o?.on && Number.isFinite(o.scores?.[name])) return o.scores[name];
+  return settings.relationship?.[name]?.score ?? START;
+};
+/** The hidden variant exists only while the character is in the Lover range (1000-1099). Developer mode alone does not unlock it. */
+export const nudeUnlocked = (settings, name) => isLover(effectiveScore(settings, name));

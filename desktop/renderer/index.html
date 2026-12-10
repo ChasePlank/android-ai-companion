@@ -36,8 +36,10 @@
   <fieldset><legend>Developer mode</legend>
     <div id="devState"></div>
     <div class="row"><input type="password" id="devPw" placeholder="Password" autocomplete="off"><button type="button" id="devOn">Unlock</button><button type="button" id="devOff" hidden>Turn off</button></div>
-    <div id="relRow" hidden><label>Test relationship <select id="relChar"></select> <select id="relLevel"></select></label></div>
-    <small>Nude variants stay hidden until developer mode is on or a character reaches the Lover relationship level.</small></fieldset>
+    <div id="relRow" hidden><label>Test relationship <select id="relChar"></select> <select id="relLevel"></select></label> <button type="button" id="relOff">Use real level</button></div>
+    <small>Five wrong passwords lock developer mode until a full reset.</small></fieldset>
+  <fieldset><legend>Reset</legend><button type="button" id="fullReset">Full reset…</button>
+    <small>Wipes chat history, relationship levels and node calibration, and disconnects Letta agents and GitHub. Her memory and your Letta agents are kept.</small></fieldset>
   <fieldset><legend>Import agents from Letta</legend>
     <label>Server URL <input id="impUrl" value="https://api.letta.com"></label><label>API key (used once, not saved) <input id="impKey" type="password" autocomplete="off"></label>
     <div class="row"><button type="button" id="impBtn">Import all agents</button></div><div id="impOut" role="status"></div></fieldset>

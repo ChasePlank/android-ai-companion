@@ -70,6 +70,8 @@ async function send(text) {
   try {
     const r = await api('/api/chat', { message: text });
     add('bot', r.text);
+    for (const m of r.relationshipMessages ?? []) add('sys', m);
+    if (r.model) { status = { ...status, ...(await api('/api/status')) }; await showModel(r.model); await refreshModels(r.model); }
     viewer.play(r.actions);
     $('debugLog').textContent = JSON.stringify({ actions: r.actions.map((a) => a.id ?? a.type), warnings: r.warnings, memorySaved: r.memorySaved, tools: r.toolLog }, null, 1);
     speak(r.text);
@@ -118,13 +120,18 @@ $('charSel').onchange = () => useModel($('charSel').value).catch((e) => add('err
 $('nudeChk').onchange = () => { const c = characters.find((x) => x.file === $('charSel').value); if (c?.nude) useModel($('nudeChk').checked ? c.nude : c.file).catch((e) => add('err', e.message)); };
 async function paintDev() {
   const j = await api('/api/characters'); characters = j.characters;
-  $('devState').textContent = j.dev ? 'Developer mode is on.' : 'Developer mode is off.'; $('devOn').hidden = j.dev; $('devPw').hidden = j.dev; $('devOff').hidden = !j.dev; $('relRow').hidden = !j.dev;
-  if (j.dev) { const rc = $('relChar'), rl = $('relLevel'); const prev = rc.value; rc.length = 0; rl.length = 0; for (const c of characters) rc.append(new Option(c.name, c.name)); if (prev) rc.value = prev; for (const l of j.levels) rl.append(new Option(l.name, l.score)); const sc = j.relationship[rc.value] ?? 100; rl.value = [...rl.options].reverse().find((o) => Number(o.value) <= sc)?.value ?? 100; }
+  $('devState').textContent = j.dev ? 'Developer mode is on.' : 'Developer mode is off.'; $('devOn').hidden = j.dev || j.locked; $('devPw').hidden = j.dev || j.locked; if (j.locked) $('devState').textContent = 'Developer mode is locked until the app is fully reset.'; $('devOff').hidden = !j.dev; $('relRow').hidden = !j.dev;
+  if (j.dev) { const rc = $('relChar'), rl = $('relLevel'); const prev = rc.value; rc.length = 0; rl.length = 0; for (const c of characters) rc.append(new Option(c.name, c.name)); if (prev) rc.value = prev; for (const l of j.levels) rl.append(new Option(l.name, l.score)); const sc = j.override?.on ? (j.override.scores?.[rc.value] ?? 100) : 100; rl.value = [...rl.options].reverse().find((o) => Number(o.value) <= sc)?.value ?? 100; }
 }
 $('devOn').onclick = async () => { try { await api('/api/dev', { password: $('devPw').value }); $('devPw').value = ''; await paintDev(); await refreshModels(); } catch (e) { $('devState').textContent = e.message; } };
 $('devOff').onclick = async () => { await api('/api/dev', { off: true }); await paintDev(); const cur = status.model?.file; await useModel(characters.find((c) => c.nude === cur)?.file ?? cur); };
 $('relLevel').onchange = async () => { await api('/api/relationship', { name: $('relChar').value, score: Number($('relLevel').value) }); await refreshModels(status.model?.file); };
 $('relChar').onchange = () => paintDev();
+$('relOff').onclick = async () => { await api('/api/relationship', { off: true }); await paintDev(); await refreshModels(status.model?.file); };
+$('fullReset').onclick = async () => {
+  if (!confirm('Full reset wipes chat history, relationship levels, node calibration and developer mode, and disconnects Letta agents and the GitHub sign-in. Letta agents themselves are not deleted. Continue?')) return;
+  await api('/api/reset', { confirm: 'RESET' }); location.reload();
+};
 async function useModel(file) {
   await api('/api/settings', { activeModel: file }); status = { ...status, ...(await api('/api/status')) };
   await showModel(file); await refreshModels(file);
