@@ -78,9 +78,23 @@ async function send(text) {
   finally { setBusy(false); }
 }
 
+let hiddenParts = {};
+function paintParts(file) {
+  const box = $('parts'); box.textContent = ''; const hidden = new Set(hiddenParts[file] ?? []);
+  for (const m of viewer.meshes()) {
+    const l = document.createElement('label'); const c = document.createElement('input'); c.type = 'checkbox'; c.checked = !hidden.has(m.id);
+    c.onchange = async () => { viewer.setMeshVisible(m.id, c.checked); const set = new Set(hiddenParts[file] ?? []); if (c.checked) set.delete(m.id); else set.add(m.id); hiddenParts = { ...hiddenParts, [file]: [...set] }; await api('/api/settings', { meshHidden: { [file]: [...set] } }); };
+    l.append(c, ` ${m.id}`); box.append(l);
+  }
+  $('partsBox').hidden = !box.children.length;
+}
+$('partsAll').onclick = async () => { const file = $('modelSel').value; for (const m of viewer.meshes()) viewer.setMeshVisible(m.id, true); hiddenParts = { ...hiddenParts, [file]: [] }; await api('/api/settings', { meshHidden: { [file]: [] } }); paintParts(file); };
 async function showModel(file) {
   try {
     const r = await viewer.load(`/models/${encodeURIComponent(file)}`);
+    hiddenParts = (await api('/api/settings')).meshHidden ?? {};
+    for (const id of hiddenParts[file] ?? []) viewer.setMeshVisible(id, false);
+    paintParts(file);
     $('state').textContent = '';
     if (r.missing.length && status.model && !status.model.rigged) add('err', `“${file}” has no matching Roxanne joints, so body gestures are off for this model.`);
   } catch (e) { add('err', `Could not load model: ${e.message}`); }
@@ -111,8 +125,21 @@ $('clear').onclick = async () => { await api('/api/chat/clear', {}); log.textCon
 
 const dlg = $('settings'), sf = $('settingsForm'); let activeBefore = null;
 const get = (o, p) => p.split('.').reduce((a, k) => a?.[k], o);
+async function refreshLlm(current) {
+  const sel = $('llmSel'), out = $('llmOut'); out.textContent = 'Looking for models…';
+  const base = sf.elements['openai.baseUrl'].value.trim();
+  let r; try { r = await api('/api/llm/models' + (base ? `?baseUrl=${encodeURIComponent(base)}` : '')); } catch (e) { r = { models: [], serverUp: false }; }
+  const want = current ?? sel.value; sel.length = 0;
+  for (const m of r.models) sel.append(new Option(m.size ? `${m.name} (${(m.size / 1e9).toFixed(1)} GB)` : m.name, m.name));
+  if (want && !r.models.some((m) => m.name === want)) sel.append(new Option(`${want} (not found)`, want));
+  sel.value = r.models.some((m) => m.name === want) ? want : (r.models[0]?.name ?? want ?? '');
+  out.textContent = r.models.length ? (r.serverUp ? `${r.models.length} model(s) found.` : 'Server is not running; showing models found on disk. Start Ollama to use one.') : 'No models found. Start Ollama and pull a model, then press Find models.';
+  if (r.models.length && sel.value !== want) { out.textContent += ` "${want}" is not installed, so "${sel.value}" is selected.`; }
+}
+$('llmRefresh').onclick = () => refreshLlm();
+$('llmSel').onchange = async () => { await api('/api/settings', { openai: { model: $('llmSel').value } }); $('llmOut').textContent = `Default model set to ${$('llmSel').value}.`; };
 $('settingsBtn').onclick = async () => {
-  const s = await api('/api/settings');
+  const s = await api('/api/settings'); await refreshLlm(s.openai?.model);
   await refreshAgents(s.activeAgent); activeBefore = s.activeAgent ?? null; await refreshModels(); await refreshAuth();
   $('roots').value = (s.tools.roots ?? []).join('\n');
   for (const el of sf.elements) if (el.name) { const v = get(s, el.name); if (el.type === 'checkbox') el.checked = !!v; else el.value = v ?? ''; }

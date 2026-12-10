@@ -64,7 +64,7 @@ export class Store {
     return s;
   }
   saveSettings(patch) {
-    const allowed = ['provider', 'openai', 'letta', 'memoryToken', 'speech', 'activeAgent', 'tools', 'sync', 'voice', 'activeModel', 'agentModes'];
+    const allowed = ['provider', 'openai', 'letta', 'memoryToken', 'speech', 'activeAgent', 'tools', 'sync', 'voice', 'activeModel', 'agentModes', 'meshHidden'];
     const ownerOnly = ['letta', 'memoryToken', 'activeAgent', 'tools', 'sync'];
     const clean = Object.fromEntries(Object.entries(patch ?? {}).filter(([k]) => allowed.includes(k) && !(this.guest && ownerOnly.includes(k))));
     if (this.guest && clean.provider === 'letta') delete clean.provider;

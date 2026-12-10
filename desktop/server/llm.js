@@ -99,6 +99,7 @@ export const DEFAULT_SETTINGS = {
   memoryToken: '',
   activeModel: '',
   agentModes: {},
+  meshHidden: {},
   voice: { enabled: false, python: 'python', port: 5200 },
   speech: true,
   activeAgent: null,

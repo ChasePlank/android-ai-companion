@@ -35,10 +35,17 @@ export class RoxanneViewer {
     this.scene.remove(this.model); this.model.traverse((o) => { o.geometry?.dispose?.(); [].concat(o.material ?? []).forEach((m) => m.dispose?.()); });
     this.model = null; this.bones.clear(); for (const k of Object.keys(this.offsets)) delete this.offsets[k];
   }
+  /** Every mesh in the model with a stable id, so parts (clothes, accessories, ...) can be shown or hidden. */
+  meshes() {
+    const out = []; const seen = new Map();
+    this.model?.traverse((o) => { if (!o.isMesh) return; const base = o.name || o.parent?.name || 'mesh'; const n = (seen.get(base) ?? 0) + 1; seen.set(base, n); o.userData.partId = n > 1 ? `${base}#${n}` : base; out.push({ id: o.userData.partId, visible: o.visible }); });
+    return out;
+  }
+  setMeshVisible(id, on) { this.model?.traverse((o) => { if (o.isMesh && o.userData.partId === id) o.visible = !!on; }); }
   async load(url) {
     this.unload();
     const gltf = await new GLTFLoader().loadAsync(url);
-    this.model = gltf.scene; this.scene.add(this.model);
+    this.model = gltf.scene; this.scene.add(this.model); this.meshes(); // assigns part ids
     this.model.traverse((o) => { if (o.name && !this.bones.has(o.name)) this.bones.set(o.name, { node: o, base: o.quaternion.clone() }); });
     const missing = [...Object.keys(this.rig.rest), ...Object.keys(this.rig.limits)].filter((n) => !this.bones.has(n));
     for (const n of Object.keys(this.rig.rest)) this.offsets[n] = [...this.rig.rest[n]];

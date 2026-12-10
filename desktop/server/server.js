@@ -14,6 +14,7 @@ import { runSync } from './agent-sync.js';
 import { createVoice } from './voice.js';
 import { readGlb, rigMatch } from './glb.js';
 import { createAuth } from './auth.js';
+import { listModels as listLlmModels } from './ollama.js';
 import { plan as cloudPlan, apply as cloudApply, pullAll, agentMeta } from './agent-cloud.js';
 import { buildSystemPrompt } from '../shared/persona.js';
 import { describeControls, parseControl } from '../shared/control.js';
@@ -154,6 +155,7 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
           return json(res, 200, publicSettings(saved));
         }
         if (url.pathname === '/api/chat' && req.method === 'POST') { const { message } = await body(req); return json(res, 200, await turn(message)); }
+        if (url.pathname === '/api/llm/models' && req.method === 'GET') { const o = store.settings().openai; return json(res, 200, await listLlmModels({ baseUrl: url.searchParams.get('baseUrl') || o.baseUrl, apiKey: o.apiKey, fetchImpl, env: store.env })); }
         if (url.pathname === '/api/models' && req.method === 'GET') return json(res, 200, { models: listModels(), active: activeModel()?.file ?? null });
         if (url.pathname === '/api/models' && req.method === 'POST') {
           const name = String(url.searchParams.get('name') ?? '').replace(/^.*[\\/]/, '');
