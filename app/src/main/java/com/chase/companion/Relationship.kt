@@ -125,7 +125,8 @@ internal object DevMode {
 internal object AppReset {
     fun run(c: Context) {
         val app = c.applicationContext
-        Relationship.reset(app); DevMode.reset(app); CharacterCatalog.reset(app)
+        Relationship.reset(app); DevMode.reset(app)
+        app.getSharedPreferences("alongside_ui_v1", Context.MODE_PRIVATE).let { p -> val e = p.edit(); p.all.keys.filter { it.startsWith("relationship_") || it.startsWith("dev_") || it.startsWith("nude_") }.forEach { e.remove(it) }; e.apply() }
         app.getSharedPreferences("model_node_calibration_v1", Context.MODE_PRIVATE).edit().clear().apply()
         app.filesDir.listFiles { f -> f.name.startsWith("chat-") }?.forEach { it.delete() }
         File(app.filesDir, "letta/history").deleteRecursively()

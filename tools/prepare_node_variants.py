@@ -77,15 +77,13 @@ else:
         if mapping is not None: (dest / 'diane-node-map.json').write_text(json.dumps(mapping, indent=2))
     p = ROOT / 'app/src/main/java/com/chase/companion/AlongsideActivity.kt'; s = p.read_text()
     entries = BASE + [('inspection/' + name, label) for name, label in VARIANTS]
-    integrated = 'CharacterCatalog.files' in s
-    for field, values in ([] if integrated else [('files', [name for name, _ in entries]), ('names', [label for _, label in entries])]):
+    for field, values in [('files', [name for name, _ in entries]), ('names', [label for _, label in entries])]:
         replacement = 'private val ' + field + ' = listOf(' + ', '.join(json.dumps(v) for v in values) + ')'
         s, count = re.subn(r'private val ' + field + r' = listOf\([^\n]*\)', lambda m: replacement, s)
         if count != 1: raise RuntimeError('Unexpected avatar list: ' + field)
     old = '.setItems(names.toTypedArray()) { _, i -> chooseCharacter(i, next) }'
     new = '.setItems((if (next in listOf("Node Control", "Defaults", "Animation Test", "Toggles", "Full Rig Inspection", "Character Settings")) names else names.take(3)).toTypedArray()) { _, i -> chooseCharacter(i, next) }'
-    if integrated: pass
-    elif old in s:
+    if old in s:
         if s.count(old) != 1: raise RuntimeError('Ambiguous character selector')
         s = s.replace(old, new, 1)
     elif new not in s: raise RuntimeError('Integrated character selector missing')

@@ -32,8 +32,8 @@ import java.util.concurrent.Executors
 import kotlin.math.*
 
 class AlongsideActivity : Activity() {
-    private val files = CharacterCatalog.files.map { CharacterCatalog.assetPath(it) }
-    private val names = CharacterCatalog.names
+    private val files = listOf("roxanne_wolf_security_breach.glb", "fexa_blush_alt_nude.glb", "loona.glb")
+    private val names = listOf("Roxanne", "Fexa", "Loona")
     private val appPrefs by lazy { getSharedPreferences("alongside_ui_v1", MODE_PRIVATE) }
     private val calibrationPrefs by lazy { getSharedPreferences("model_node_calibration_v1", MODE_PRIVATE) }
     private var character = -1
@@ -151,11 +151,10 @@ class AlongsideActivity : Activity() {
         when (page) {
             "Settings" -> settingsPage()
             "Full Rig Inspection" -> {
-                if (CharacterCatalog.unlocked(this, character)) toggle(panel, "Alternate look", CharacterCatalog.wantsVariant(this, character)) { on -> CharacterCatalog.setVariant(this, character, on); model { loadModel() } }
                 button(panel, "Chat") { navigate("Chat") }; toggle(panel, "Live animations", appPrefs.getBoolean(per("live"), true)) { v -> appPrefs.edit().putBoolean(per("live"), v).apply(); model { restoreNodes() } }
                 listOf("Node Control", "Animation Test", "Toggles", "Voice Test", "Defaults").forEach { title -> button(panel, title) { navigate(title) } }
                 button(panel, "Change character") { stopRequest(); intent.removeExtra("character"); intent.removeExtra("page"); recreate() }
-                details("Model details", "${CharacterCatalog.assetPath(CharacterCatalog.activeFile(this, character))}\n${entities.size} editable transforms. ${viewer?.animator?.animationCount ?: 0} embedded clips.\nLive animation requires character-specific mapped channels. Node controls pause live animation.")
+                details("Model details", "${files[character]}\n${entities.size} editable transforms. ${viewer?.animator?.animationCount ?: 0} embedded clips.\nLive animation requires character-specific mapped channels. Node controls pause live animation.")
             }
             "Node Control", "Defaults" -> nodePage()
             "Animation Test" -> animationPage()
@@ -225,29 +224,10 @@ class AlongsideActivity : Activity() {
             button(panel, "Clear this character's calibration") { confirm("Delete ${names[character]}'s saved calibration?") { calibrationPrefs.edit().remove(profileKey).apply(); loadModel() } }
             button(panel, "Clear this character's chat history") { confirm("Delete ${names[character]}'s local conversation?") { stopRequest(); history = JSONArray(); historyError = null; writeHistory(); status.text = "Conversation cleared." } }
         }
-        developerSection()
-        button(panel, "Export node calibration to Downloads") { status.text = try { CalibrationExport.save(this) } catch (e: Exception) { "Export failed: ${e.message}" } }
-        button(panel, "Full reset…") { AlertDialog.Builder(this).setTitle("Full reset").setMessage("This wipes every chat history, relationship level, node calibration and developer mode, and disconnects the GitHub sign-in and Letta agents. Letta agents and Roxanne's memory are not deleted. This cannot be undone.").setNegativeButton("Cancel", null).setPositiveButton("Reset everything") { _, _ -> stopRequest(); AppReset.run(this); history = JSONArray(); historyError = null; intent.removeExtra("character"); intent.removeExtra("page"); recreate() }.show() }
         button(panel, "Check for updates") { checkUpdates() }; button(panel, "GitHub · newest diagnostic APK") { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/ChasePlank/android-ai-companion/actions/workflows/android.yml"))) }
         details("Local server and diagnostics", "Chat uses http://127.0.0.1:12434/v1/chat/completions and the existing local model identifier. There is no cloud fallback. Speech uses your installed Android TTS engine. Update checks contact GitHub and can fail for private repositories; the browser link remains available. Installed: ${packageManager.getPackageInfo(packageName, 0).versionName}")
     }
-    private fun developerSection() {
-        panel.addView(label("Developer", 18f))
-        if (DevMode.locked(this)) { panel.addView(label("Developer mode is locked until the app is fully reset.")); return }
-        if (!DevMode.enabled(this)) {
-            val pw = EditText(this).apply { hint = "Password"; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD; setTextColor(ink); setHintTextColor(ink); setSingleLine(true) }; panel.addView(pw)
-            button(panel, "Unlock developer mode") { val e = DevMode.unlock(this, pw.text.toString()); renderPage(); if (e != null) status.text = e }
-            return
-        }
-        panel.addView(label("Developer mode is on."))
-        var who = if (character >= 0) character else 0; var level = 0
-        chooser(panel, names, who) { who = it }; chooser(panel, Relationship.levels.map { it.first }, level) { level = it }
-        button(panel, "Use this test level") { DevMode.setOverride(this, names[who], Relationship.levels[level].second.toDouble()); afterRelationshipChange() }
-        button(panel, "Use real level") { DevMode.overrideOff(this); afterRelationshipChange() }
-        button(panel, "Turn developer mode off") { DevMode.off(this); afterRelationshipChange() }
-    }
-    private fun afterRelationshipChange() { val changed = CharacterCatalog.enforceAll(this); if (changed && character >= 0) model { loadModel() }; renderPage() }
-    private fun chatFile() = AtomicFile(File(filesDir, "chat-${files[character].replace('/', '_')}.json"))
+    private fun chatFile() = AtomicFile(File(filesDir, "chat-${files[character]}.json"))
     private fun readHistory() { try { val f = chatFile(); history = if (f.baseFile.exists()) JSONArray(f.openRead().bufferedReader().use { it.readText() }) else JSONArray() } catch (e: Exception) { historyError = "History could not be read; it will not be overwritten. ${e.message}"; history = JSONArray() } }
     private fun writeHistory() { check(historyError == null) { historyError ?: "History unavailable" }; val f = chatFile(); val out = f.startWrite(); try { out.write(history.toString().toByteArray(Charsets.UTF_8)); f.finishWrite(out) } catch (e: Exception) { f.failWrite(out); throw e } }
     private fun chatPage() {
@@ -263,8 +243,6 @@ class AlongsideActivity : Activity() {
     private fun submit(raw: String) {
         val prompt = raw.trim(); if (prompt.isEmpty() || busy || character < 0 || historyError != null) return; check(prompt.length <= 8000) { "Message too long" }; stopSpeech(); val ticket = ++request; busy = true
         history.put(JSONObject().put("role", "user").put("content", prompt).put("time", System.currentTimeMillis())); writeHistory()
-        run { val r = Relationship.score(this, names[character], prompt); r.messages.forEach { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
-            if (CharacterCatalog.enforce(this, character)) { Toast.makeText(this, "${names[character]} is back to her usual look.", Toast.LENGTH_LONG).show(); model { loadModel() } } }
         val messages = JSONArray().put(JSONObject().put("role", "system").put("content", "You are ${names[character]}, a friendly personal companion. Be concise and honest. You cannot see the screen or control this phone. Do not claim to perform actions."))
         val recent = mutableListOf<JSONObject>(); var budget = 0
         for (i in history.length() - 1 downTo 0) { val m = history.getJSONObject(i); val content = m.optString("content"); if (budget + content.length > 12000) break; recent.add(0, JSONObject().put("role", m.optString("role")).put("content", content)); budget += content.length }; recent.forEach { messages.put(it) }; renderPage(); status.text = "Waiting for local reply…"
@@ -307,12 +285,11 @@ class AlongsideActivity : Activity() {
         safe { Utils.init(); val m = Manipulator.Builder().targetPosition(0f, 0f, -4f).orbitHomePosition(0f, 0f, 0f).viewport(1, 1).build(Manipulator.Mode.ORBIT); orbit = m; val v = ModelViewer(surfaceView = surface, manipulator = m); viewer = v; v.autoPlayAnimations = false; v.renderer.clearOptions = Renderer.ClearOptions().apply { clear = true; discard = true; clearColor = doubleArrayOf(Color.red(bg) / 255.0, Color.green(bg) / 255.0, Color.blue(bg) / 255.0, 1.0) }; val lm = v.engine.lightManager; val instance = lm.getInstance(v.light); if (instance != 0) { keyIntensity = lm.getIntensity(instance); lm.getDirection(instance, keyDirection) }; ambient = IndirectLight.Builder().irradiance(1, floatArrayOf(0.7f, 0.7f, 0.7f)).intensity(30000f).build(v.engine); v.scene.indirectLight = ambient; surface.setOnTouchListener { view, e -> if (ready) v.onTouch(view, e) else true }; loadModel() }
     }
     private fun loadModel() {
-        CharacterCatalog.enforce(this, character)
         val v = viewer ?: return; val ticket = ++generation; ready = false; loading = false; clip = -1; stopSpeech(); profile = JSONObject(); profileKey = ""; orientation = FloatArray(3); entities.clear(); bases.clear(); offsets.clear(); orbit?.let { it.jumpToBookmark(it.homeBookmark) }; renderPage(); status.text = "Loading ${names[character]}…"
-        val modelFile = CharacterCatalog.assetPath(CharacterCatalog.activeFile(this, character)); Thread { try { val bytes = assets.open(modelFile).use { it.readBytes() }; val digest = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 255) }; val buffer = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()); buffer.put(bytes).flip(); runOnUiThread { if (alive && generation == ticket && viewer === v) safe {
+        Thread { try { val bytes = assets.open(files[character]).use { it.readBytes() }; val digest = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 255) }; val buffer = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()); buffer.put(bytes).flip(); runOnUiThread { if (alive && generation == ticket && viewer === v) safe {
             v.loadModelGlb(buffer); source = buffer; v.transformToUnitCube(); val asset = v.asset ?: error("Model load failed"); val tm = v.engine.transformManager; rootBase = FloatArray(16).also { tm.getTransform(tm.getInstance(asset.root), it) }; val center = asset.boundingBox.center; pivot = FloatArray(4).also { Matrix.multiplyMV(it, 0, rootBase, 0, floatArrayOf(center[0], center[1], center[2], 1f), 0) }
             asset.entities.forEachIndexed { i, entity -> val instance = tm.getInstance(entity); if (instance != 0 && entity != asset.root) { val key = "$i:${asset.getName(entity) ?: "Unnamed node"}"; entities[key] = entity; bases[key] = FloatArray(16).also { tm.getTransform(instance, it) }; offsets[key] = FloatArray(3) } }
-            val layout = MessageDigest.getInstance("SHA-256").digest(entities.keys.joinToString("|").toByteArray()).joinToString("") { "%02x".format(it.toInt() and 255) }; profileKey = "v1:$modelFile:$digest:$layout"; profile = JSONObject(calibrationPrefs.getString(profileKey, "{}") ?: "{}"); seedRoxanne(); orientation = vector(profile.optJSONArray("orientation")); applyOrientation(); restoreNodes(); val rm = v.engine.renderableManager; entities.forEach { (key, entity) -> val instance = rm.getInstance(entity); if (instance != 0) rm.setLayerMask(instance, 255, if (section("hidden").optBoolean(key, false)) 0 else 1) }; brightness = appPrefs.getFloat(per("brightness"), if (character == 2) 4f else 1f); applyLighting(); loading = true; status.text = "Loading textures…"
+            val layout = MessageDigest.getInstance("SHA-256").digest(entities.keys.joinToString("|").toByteArray()).joinToString("") { "%02x".format(it.toInt() and 255) }; profileKey = "v1:${files[character]}:$digest:$layout"; profile = JSONObject(calibrationPrefs.getString(profileKey, "{}") ?: "{}"); seedRoxanne(); orientation = vector(profile.optJSONArray("orientation")); applyOrientation(); restoreNodes(); val rm = v.engine.renderableManager; entities.forEach { (key, entity) -> val instance = rm.getInstance(entity); if (instance != 0) rm.setLayerMask(instance, 255, if (section("hidden").optBoolean(key, false)) 0 else 1) }; brightness = appPrefs.getFloat(per("brightness"), if (character == 2) 4f else 1f); applyLighting(); loading = true; status.text = "Loading textures…"
         } } } catch (e: Exception) { runOnUiThread { if (alive && generation == ticket) status.text = "Load failed: ${e.message}" } } }.start()
     }
     override fun onResume() { super.onResume(); resumed = true; Choreographer.getInstance().removeFrameCallback(frame); Choreographer.getInstance().postFrameCallback(frame) }
