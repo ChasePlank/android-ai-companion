@@ -36,15 +36,15 @@ export function limitsForContext(numCtx) {
   return { persona, memory: Math.max(MEMORY_LIMIT, total - persona) };
 }
 
-export function buildSystemPrompt({ persona, memory, controlHelp = '', numCtx }) {
+export function buildSystemPrompt({ persona, memory, controlHelp = '', numCtx, name = 'Roxanne Wolf', memoryRule = true }) {
   const lim = limitsForContext(numCtx);
   const p = fitBlock(persona, lim.persona);
   const m = fitBlock(memory, lim.memory, true);
   if (!p) return FALLBACK_PERSONA + (controlHelp ? '\n\n' + controlHelp : '');
   const parts = [p];
   if (m) parts.push('What you remember about the user and your shared history:\n' + m);
-  parts.push(MEMORY_RULE);
+  if (memoryRule) parts.push(MEMORY_RULE);
   if (controlHelp) parts.push(controlHelp);
-  parts.push('Stay in character as Roxanne Wolf. Never claim computer actions you cannot perform. Respect stop requests. Be concise.');
+  parts.push(`Stay in character as ${name}. Never claim computer actions you cannot perform. Respect stop requests. Be concise.`);
   return parts.join('\n\n');
 }

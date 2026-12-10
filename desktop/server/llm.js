@@ -105,6 +105,8 @@ export const DEFAULT_SETTINGS = {
   voice: { enabled: false, python: 'python', port: 5200 },
   speech: true,
   activeAgent: null,
+  loonaAgent: null,
+  community: { enabled: true, idleMinutes: 60, last: 0 },
   sync: { enabled: false, repo: 'ChasePlank/roxanne-memory', auto: true },
   tools: { enabled: false, roots: [], githubToken: '', commands: false },
 };

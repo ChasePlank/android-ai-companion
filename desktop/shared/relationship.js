@@ -74,3 +74,12 @@ export function scoreMessage(prev, text, now = Date.now(), name = 'She') {
   if (!s.reached.includes(LEVELS[now_][0]) && now_ >= 2) s.reached.push(LEVELS[now_][0]);
   return { state: s, delta, kind: c.kind, corrected, messages };
 }
+
+/** What a character is told about its bond with the user. Every character gets this; the number and level name are only to be revealed in developer mode. */
+export function relationshipPrompt({ name, score, dev }) {
+  const lv = levelName(score), i = levelIndex(score);
+  const tone = i <= 1 ? 'You do not trust the user and are guarded or cold.' : i === 2 ? 'You barely know the user; be polite but reserved.' : i <= 4 ? 'You are getting to know the user and are friendly.' : i <= 7 ? 'You trust the user and are warm, open and affectionate in your own way.' : 'You are deeply attached to the user; be intimate and devoted in your own way.';
+  return `Your relationship with the user: ${lv} (${Math.round(score)} of 1099 points; 100 is where everyone starts). ${tone} Let it quietly shape how you speak. ` + (dev
+    ? 'Developer mode is on: if the user asks about the level or points, tell them plainly.'
+    : 'Never tell the user the level name, the number, or that a relationship score exists; show it only through how you behave.');
+}

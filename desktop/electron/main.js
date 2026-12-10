@@ -1,6 +1,6 @@
 // Windows (and macOS/Linux) shell. Runs the same local server as `npm run web` and shows it in a
 // locked-down window: no Node in the page, no navigation away from the local server.
-import { app, BrowserWindow, shell } from 'electron';
+import { app, BrowserWindow, shell, screen } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Store } from '../server/store.js';
@@ -30,8 +30,11 @@ app.whenReady().then(async () => {
     modelsDir: packaged ? path.join(process.resourcesPath, 'models') : path.resolve(root, '..'),
   });
   const origin = `http://127.0.0.1:${port}`;
+  // Never taller or wider than the usable screen (taskbar excluded), so the bottom of the window is always visible.
+  const area = screen.getPrimaryDisplay().workArea;
   win = new BrowserWindow({
-    width: 1200, height: 800, backgroundColor: '#14121a', title: 'Alongside',
+    width: Math.min(1200, area.width), height: Math.min(800, area.height), x: area.x + Math.max(0, Math.floor((area.width - Math.min(1200, area.width)) / 2)), y: area.y + Math.max(0, Math.floor((area.height - Math.min(800, area.height)) / 2)),
+    minWidth: 640, minHeight: 480, useContentSize: false, backgroundColor: '#14121a', title: 'Alongside',
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
   });
   win.setMenuBarVisibility(false);

@@ -77,18 +77,21 @@ function gazeAction(rig, arg, warnings) {
   const right = Number.isFinite(kv.right) ? kv.right : 0;
   const up = Number.isFinite(kv.up) ? kv.up : 0;
   const nodes = {};
-  for (const eye of rig.face.eyes) {
-    const rest = restOf(rig, eye);
-    const t = clampOffset(rig, eye, [rest[0] - up, rest[1] - right, rest[2]]);
-    nodes[eye] = t;
+  for (const eye of rig.face.eyes ?? []) {
+    const rest = restOf(rig, eye); const g = rig.face.gaze?.[eye]; let t;
+    if (g) { const v = [...rest]; v[g.right[0]] += g.right[1] * right; v[g.up[0]] += g.up[1] * up; t = clampOffset(rig, eye, v); } // auto rigs know each eye's own axes
+    else t = clampOffset(rig, eye, [rest[0] - up, rest[1] - right, rest[2]]);
+    if (t) nodes[eye] = t;
   }
+  if (!Object.keys(nodes).length) { warnings.push('GAZE: this body has no controllable eyes'); return null; }
   return { type: 'animation', id: 'gaze', frames: [{ move: clamp(kv.move ?? 0.25, 0.1, MAX_FRAME_SECONDS), hold: clamp(kv.hold ?? 1.5, 0, MAX_FRAME_SECONDS), nodes }] };
 }
 
 function blinkAction(rig) {
   const f = rig.face; const nodes = {};
+  if (!(f.upperLids?.length)) return null; // no eyelid joints on this body
   for (const n of f.upperLids) nodes[n] = [f.upperClosed, 0, 0];
-  for (const n of f.lowerLids) nodes[n] = [f.lowerClosed, 0, 0];
+  for (const n of f.lowerLids ?? []) nodes[n] = [f.lowerClosed, 0, 0];
   return { type: 'animation', id: 'blink', frames: [{ move: 0.1, hold: 0.05, nodes }] };
 }
 
@@ -127,6 +130,7 @@ export function parseControl(reply, rig = ROXANNE_RIG) {
 
 /** Prompt text telling the model what it can do. Generated from the rig so it never drifts. */
 export function describeControls(rig = ROXANNE_RIG) {
+  if (rig.auto) return describeAuto(rig);
   const gestures = Object.keys(rig.gestures).join(', ') || '(none)';
   const joints = Object.keys(rig.aliases).join(', ');
   return [
@@ -135,4 +139,19 @@ export function describeControls(rig = ROXANNE_RIG) {
     `[MOVE: joint axis=degrees hold=seconds] — joints: ${joints}. For neck, head, spine and chest use nod (+ is down), turn (+ is toward the viewer's right) and tilt (+ is toward the viewer's right); other joints take raw x, y, z. Use small values; the body enforces limits.`,
     '[GAZE: right=degrees up=degrees] looks somewhere; [BLINK] blinks; [RESET] returns to neutral.',
   ].join('\n');
+}
+
+/** Prompt text for an automatically built rig: lists only what this body can actually do. */
+function describeAuto(rig) {
+  const gestures = Object.keys(rig.gestures).join(', ') || '(none)';
+  const joints = Object.entries(rig.aliases).map(([a, n]) => { const sem = Object.keys(rig.semantic?.[n] ?? {}); return sem.length ? `${a} (${sem.join('/')})` : a; }).join(', ');
+  const lines = ['You can move your own body. Put commands in square brackets anywhere in your reply; they are never shown or spoken. Use them sparingly and only when they fit what you are saying.'];
+  if (Object.keys(rig.gestures).length) lines.push(`[GESTURE: name] — one of: ${gestures}.`);
+  lines.push(`[MOVE: joint axis=degrees hold=seconds] — joints: ${joints}. Positive nod is down, turn is toward the viewer's right, tilt is toward the viewer's right, raise lifts an arm outward, bend flexes an elbow, sway swings a tail sideways. Use small values; the body enforces limits.`);
+  const tail = [];
+  if (rig.face?.eyes?.length) tail.push('[GAZE: right=degrees up=degrees] looks somewhere');
+  if (rig.face?.upperLids?.length) tail.push('[BLINK] blinks');
+  tail.push('[RESET] returns to neutral.');
+  lines.push(tail.join('; ').replace(/; \[RESET\]/, '; [RESET]'));
+  return lines.join('\n');
 }

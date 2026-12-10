@@ -10,6 +10,7 @@
     <div id="log" role="log" aria-live="polite"></div>
     <div id="approvals"></div>
     <details id="debug"><summary>Body commands</summary><pre id="debugLog"></pre></details>
+    <div id="relBar" hidden></div>
     <form id="form"><textarea id="input" rows="2" placeholder="Talk to Roxanne…" maxlength="8000"></textarea>
       <div class="row"><button id="send" type="submit">Send</button><button id="stop" type="button" hidden>Stop</button><button id="clear" type="button">Clear</button></div></form>
   </aside>
@@ -30,7 +31,9 @@
 </div></dialog>
 <dialog id="settings"><form method="dialog" id="settingsForm">
   <h3>Settings</h3>
-  <label>Agent <select name="activeAgent" id="agentSel"><option value="">Roxanne (built-in)</option></select></label>
+  <label>Roxanne's agent <select name="activeAgent" id="agentSel"><option value="">Roxanne (built-in)</option></select></label>
+  <label>Loona's agent <select name="loonaAgent" id="loonaSel"><option value="">None (plain local model)</option></select></label>
+  <small>Only Roxanne and Loona can have an agent. Every other character uses the local model on its own, with its own chat history.</small>
   <label>Brain <select name="provider"><option value="openai">Local / OpenAI-compatible model</option><option value="letta">Letta agent</option></select></label>
   <fieldset data-for="openai"><legend>Model server</legend>
     <label>Base URL <input name="openai.baseUrl"></label><label>Model <select name="openai.model" id="llmSel"></select> <button type="button" id="llmRefresh">Find models</button></label><small id="llmOut"></small><label>Context window (tokens) <input name="openai.numCtx" type="number" min="512" step="512"></label><label>API key (optional) <input name="openai.apiKey" type="password"></label></fieldset>
@@ -56,6 +59,11 @@
     <div class="row"><button type="button" id="impBtn">Import all agents from server</button></div>
     <label>Or an exported agent file (.af) <input type="file" id="impFile" accept=".af,.json"></label><div class="row"><button type="button" id="impFileBtn">Import agent file</button></div><div id="impOut" role="status"></div>
     <small>Letta Cloud is not used. Point this at a Letta server you run, or import an exported agent file.</small></fieldset>
+  <fieldset><legend>Character community</legend>
+    <label><input type="checkbox" id="comEnabled"> Let the characters talk to each other while I'm away</label>
+    <label>Start after <input type="number" id="comIdle" min="1" max="1440" style="width:5em"> minutes of no activity</label>
+    <div id="comState" role="status"></div><div class="row"><button type="button" id="comSave">Save</button><button type="button" id="comShow">Show recent chats</button></div><div id="comLog"></div>
+    <small>They chat in pairs about themselves and, in general terms, about you. Characters who know each other (for example Fredina, Chiku, Bonfie, Marie and Fexa) share more and listen more; strangers share little. It pauses as soon as you are back and only runs while this app is open.</small></fieldset>
   <fieldset><legend>Agent tools (local model only)</legend>
     <label><input type="checkbox" name="tools.enabled"> Let the agent use tools</label>
     <label>Folders it may read (one absolute path per line) <textarea id="roots" rows="3" placeholder="C:\Users\you\code"></textarea></label>

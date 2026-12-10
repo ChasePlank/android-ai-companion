@@ -79,14 +79,18 @@ export class RoxanneViewer {
     let blink = 0;
     if (this.blinkT >= 0) { this.blinkT += dt; blink = Math.sin(Math.min(this.blinkT / 0.28, 1) * Math.PI); if (this.blinkT >= 0.28) { this.blinkT = -1; this.nextBlink = this.t + 3 + Math.random() * 3; } }
     const set = (n, xyz) => { if (!this.player.owns(n)) this.offsets[n] = xyz; };
-    for (const n of f.upperLids) set(n, [f.upperClosed * blink, 0, 0]);
-    for (const n of f.lowerLids) set(n, [(blink <= 0.5 ? f.lowerHalf * blink * 2 : f.lowerHalf + (f.lowerClosed - f.lowerHalf) * (blink - 0.5) * 2), 0, 0]);
+    for (const n of f.upperLids ?? []) set(n, [f.upperClosed * blink, 0, 0]);
+    for (const n of f.lowerLids ?? []) set(n, [(blink <= 0.5 ? f.lowerHalf * blink * 2 : f.lowerHalf + (f.lowerClosed - f.lowerHalf) * (blink - 0.5) * 2), 0, 0]);
     // Stylised talking motion during speech (not phoneme lip-sync), same as SpeechJawState.kt.
     let jaw = 0;
     if (this.speaking) { const s = this.t - this.speechStart; jaw = (0.5 - 0.5 * Math.cos(s * 2 * Math.PI * 4.2)) * (0.35 + 0.65 * (0.5 + 0.5 * Math.sin(s * 2 * Math.PI * 1.3))); }
-    const jawDeg = f.jawClosed + (f.jawOpen - f.jawClosed) * jaw;
-    const r = restOf(this.rig, f.jaw);
-    set(f.jaw, r.map((v, i) => (i === f.jawAxis ? jawDeg : v)));
+    if (f.jaw) {
+      const jawDeg = f.jawClosed + (f.jawOpen - f.jawClosed) * jaw;
+      const r = restOf(this.rig, f.jaw);
+      set(f.jaw, r.map((v, i) => (i === f.jawAxis ? jawDeg : v)));
+    } else if (f.talk) { // no jaw joint on this body: a small head bob while it speaks
+      const r = restOf(this.rig, f.talk.node); set(f.talk.node, r.map((v, i) => (i === f.talk.axis ? v + f.talk.sign * f.talk.amp * jaw : v)));
+    }
   }
   setSpeaking(on) { this.speaking = on; if (on) this.speechStart = this.t; }
   play(actions) {

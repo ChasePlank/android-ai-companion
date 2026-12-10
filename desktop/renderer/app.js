@@ -11,7 +11,20 @@ const api = async (path, body) => {
 
 let viewer, status, busy = false;
 const log = $('log');
-function add(kind, text) { const d = document.createElement('div'); d.className = `msg ${kind}`; d.textContent = text; log.append(d); log.scrollTop = log.scrollHeight; return d; }
+function add(kind, text, rel) { const d = document.createElement('div'); d.className = `msg ${kind}`; d.textContent = text; log.append(d); if (rel) tagRel(d, rel); log.scrollTop = log.scrollHeight; return d; }
+/** Developer mode only: shows how many points a message added or took. */
+function tagRel(el, rel) {
+  if (!Number.isFinite(rel?.delta)) return; el.querySelector('.rel')?.remove();
+  const d = Math.round(rel.delta * 100) / 100; const t = document.createElement('span'); t.className = `rel${d < 0 ? ' neg' : ''}`;
+  t.textContent = `${d > 0 ? '+' : ''}${d} points${Number.isFinite(rel.score) ? ` → ${Math.round(rel.score)}${rel.level ? ` (${rel.level})` : ''}` : ''}`; el.append(t);
+}
+function paintRel(rel, who) { const b = $('relBar'); if (!rel) { b.hidden = true; return; } b.hidden = false; b.textContent = `Developer: ${rel.name ?? who} · ${rel.level} · ${Math.round(rel.score)} points`; }
+/** Each character keeps its own conversation: switching characters shows only what was said with that character. */
+async function loadHistory() {
+  const j = await api('/api/history'); log.textContent = '';
+  for (const m of j.messages) add(m.role === 'user' ? 'user' : 'bot', m.content, m.rel);
+  paintRel(j.rel, j.character);
+}
 let poll = null;
 function setBusy(b) {
   busy = b; $('send').disabled = b; $('stop').hidden = !b; $('state').textContent = b ? 'thinking…' : '';
@@ -66,10 +79,10 @@ function speakSystem(text) {
 async function send(text) {
   text = text.trim(); if (!text || busy) return;
   speechSynthesis?.cancel(); stopVoice(); viewer.setSpeaking(false);
-  add('user', text); setBusy(true);
+  const um = add('user', text); setBusy(true);
   try {
     const r = await api('/api/chat', { message: text });
-    add('bot', r.text);
+    add('bot', r.text); if (r.rel) { tagRel(um, r.rel); paintRel(r.rel); }
     for (const m of r.relationshipMessages ?? []) add('sys', m);
     if (r.model) { status = { ...status, ...(await api('/api/status')) }; await showModel(r.model); await refreshModels(r.model); }
     viewer.play(r.actions);
@@ -99,12 +112,12 @@ async function showModel(file) {
     for (const id of hiddenParts[file] ?? []) viewer.setMeshVisible(id, false);
     paintParts(file);
     $('state').textContent = '';
-    if (r.missing.length && status.model && !status.model.rigged) add('err', `“${file}” has no matching Roxanne joints, so body gestures are off for this model.`);
+    if (status.model && status.model.controllable === false) add('err', `“${file}” has no head, arm or tail joints the app could find, so body gestures are off for this model.`);
   } catch (e) { add('err', `Could not load model: ${e.message}`); }
 }
 async function refreshModels(active) {
   const { models, active: cur } = await api('/api/models'); const sel = $('modelSel'); sel.length = 0;
-  for (const m of models) sel.append(new Option(`${m.name}${m.builtin ? ' (built in)' : ''}${m.rigged ? '' : ' - no body gestures'}`, m.file));
+  for (const m of models) sel.append(new Option(`${m.name}${m.builtin ? ' (built in)' : ''}${m.controllable === false ? ' - no body gestures' : ''}`, m.file));
   sel.value = active ?? cur ?? ''; $('modelDel').disabled = !models.find((m) => m.file === sel.value && !m.builtin);
   await refreshHeader(models, active ?? cur);
   return models;
@@ -124,25 +137,25 @@ async function paintDev() {
   $('devState').textContent = j.dev ? 'Developer mode is on.' : 'Developer mode is off.'; $('devOn').hidden = j.dev || j.locked; $('devPw').hidden = j.dev || j.locked; if (j.locked) $('devState').textContent = 'Developer mode is locked until the app is fully reset.'; $('devOff').hidden = !j.dev; $('relRow').hidden = !j.dev;
   if (j.dev) { const rc = $('relChar'), rl = $('relLevel'); const prev = rc.value; rc.length = 0; rl.length = 0; for (const c of characters) rc.append(new Option(c.name, c.name)); if (prev) rc.value = prev; for (const l of j.levels) rl.append(new Option(l.name, l.score)); const sc = j.override?.on ? (j.override.scores?.[rc.value] ?? 100) : 100; rl.value = [...rl.options].reverse().find((o) => Number(o.value) <= sc)?.value ?? 100; }
 }
-$('devOn').onclick = async () => { try { await api('/api/dev', { password: $('devPw').value }); $('devPw').value = ''; await paintDev(); await refreshModels(); } catch (e) { $('devState').textContent = e.message; } };
+$('devOn').onclick = async () => { try { await api('/api/dev', { password: $('devPw').value }); $('devPw').value = ''; await paintDev(); await refreshModels(); await loadHistory(); } catch (e) { $('devState').textContent = e.message; } };
 $('devOff').onclick = async () => { await api('/api/dev', { off: true }); await paintDev(); const cur = status.model?.file; await useModel(characters.find((c) => c.nude === cur)?.file ?? cur); };
-$('relLevel').onchange = async () => { await api('/api/relationship', { name: $('relChar').value, score: Number($('relLevel').value) }); await refreshModels(status.model?.file); };
+$('relLevel').onchange = async () => { await api('/api/relationship', { name: $('relChar').value, score: Number($('relLevel').value) }); await refreshModels(status.model?.file); await loadHistory(); };
 $('relChar').onchange = () => paintDev();
-$('relOff').onclick = async () => { await api('/api/relationship', { off: true }); await paintDev(); await refreshModels(status.model?.file); };
+$('relOff').onclick = async () => { await api('/api/relationship', { off: true }); await paintDev(); await refreshModels(status.model?.file); await loadHistory(); };
 $('fullReset').onclick = async () => {
   if (!confirm('Full reset wipes chat history, relationship levels, node calibration and developer mode, and disconnects Letta agents and the GitHub sign-in. Letta agents themselves are not deleted. Continue?')) return;
   await api('/api/reset', { confirm: 'RESET' }); location.reload();
 };
 async function useModel(file) {
   await api('/api/settings', { activeModel: file }); status = { ...status, ...(await api('/api/status')) };
-  await showModel(file); await refreshModels(file);
+  await showModel(file); await refreshModels(file); await loadHistory().catch(() => {});
 }
 async function boot() {
   status = await api('/api/status');
   viewer = new RoxanneViewer($('view'), ROXANNE_RIG);
   $('banner').hidden = status.persona || !status.owner;
   if (!status.persona) $('banner').textContent = 'Roxanne’s persona and memory have not been loaded yet, so a generic prompt is in use. Sign in with GitHub, or import her Letta agent in Settings.';
-  await showModel(status.model?.file ?? ROXANNE_RIG.file); await refreshHeader(undefined, status.model?.file).catch(() => {});
+  await showModel(status.model?.file ?? ROXANNE_RIG.file); await refreshHeader(undefined, status.model?.file).catch(() => {}); await loadHistory().catch(() => {});
   window.__companion = { viewer, send };
 }
 
@@ -168,15 +181,14 @@ $('llmRefresh').onclick = () => refreshLlm();
 $('llmSel').onchange = async () => { await api('/api/settings', { openai: { model: $('llmSel').value } }); $('llmOut').textContent = `Default model set to ${$('llmSel').value}.`; };
 $('settingsBtn').onclick = async () => {
   const s = await api('/api/settings'); await refreshLlm(s.openai?.model);
-  await refreshAgents(s.activeAgent); activeBefore = s.activeAgent ?? null; await refreshModels(); await refreshAuth(); await paintDev();
+  await refreshAgents(s.activeAgent, s.loonaAgent); activeBefore = `${s.activeAgent ?? ''}|${s.loonaAgent ?? ''}`; await refreshModels(); await refreshAuth(); await paintDev(); await paintCommunity().catch(() => {});
   $('roots').value = (s.tools.roots ?? []).join('\n');
   for (const el of sf.elements) if (el.name) { const v = get(s, el.name); if (el.type === 'checkbox') el.checked = !!v; else el.value = v ?? ''; }
   dlg.showModal();
 };
-async function refreshAgents(active) {
-  const { agents } = await api('/api/agents'); const sel = $('agentSel');
-  sel.length = 1; for (const a of agents) sel.append(new Option(`${a.name}${a.model ? ` (${a.model})` : ''}`, a.slug));
-  sel.value = active ?? '';
+async function refreshAgents(active, loona) {
+  const { agents } = await api('/api/agents');
+  for (const [sel, v] of [[$('agentSel'), active], [$('loonaSel'), loona]]) { sel.length = 1; for (const a of agents) sel.append(new Option(`${a.name}${a.model ? ` (${a.model})` : ''}`, a.slug)); sel.value = v ?? ''; }
 }
 let authTimer = null;
 function paintAuth(a) {
@@ -249,13 +261,23 @@ sf.addEventListener('submit', async (e) => {
     const keys = el.name.split('.'); let o = patch; keys.slice(0, -1).forEach((k) => { o = o[k] ??= {}; });
     o[keys.at(-1)] = el.type === 'checkbox' ? el.checked : el.value;
   }
-  patch.activeAgent = patch.activeAgent || null;
+  patch.activeAgent = patch.activeAgent || null; patch.loonaAgent = patch.loonaAgent || null;
   patch.tools = { ...(patch.tools ?? {}), roots: $('roots').value.split('\n').map((x) => x.trim()).filter(Boolean) };
   status = { ...status, ...(await api('/api/settings', patch)) };
-  if (patch.activeAgent !== activeBefore) { log.textContent = ''; }
+  if (`${patch.activeAgent ?? ''}|${patch.loonaAgent ?? ''}` !== activeBefore) await loadHistory().catch(() => {});
   status.persona = (await api('/api/status')).persona;
 });
 boot();
+// ---- character community ----
+let lastPing = 0; const ping = () => { const t = Date.now(); if (t - lastPing > 30000) { lastPing = t; api('/api/active', {}).catch(() => {}); } };
+for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchstart']) addEventListener(ev, ping, { passive: true });
+async function paintCommunity(showLog) {
+  const c = await api('/api/community'); $('comEnabled').checked = c.enabled; $('comIdle').value = c.idleMinutes;
+  $('comState').textContent = c.enabled ? (c.away ? (c.busy ? 'They are chatting right now.' : `You have been away ${c.minutesIdle} min; they chat now and then (${c.thisSession} of ${c.perSession} this time).`) : `Waiting until you have been away ${c.idleMinutes} min (${c.minutesIdle} so far).`) + (c.error ? ` Last problem: ${c.error}` : '') : 'Off.';
+  if (showLog) { const box = $('comLog'); box.textContent = ''; for (const e of c.log) { const d = document.createElement('details'); const s = document.createElement('summary'); s.textContent = `${e.a} & ${e.b} · ${new Date(e.at).toLocaleString()} · closeness ${e.closeness}`; const p = document.createElement('div'); p.style.whiteSpace = 'pre-wrap'; p.textContent = e.lines.map((l) => `${l.who}: ${l.text}`).join('\n'); d.append(s, p); box.append(d); } if (!c.log.length) box.textContent = 'No conversations yet.'; }
+}
+$('comSave').onclick = async () => { await api('/api/community', { enabled: $('comEnabled').checked, idleMinutes: Number($('comIdle').value) || 60 }); await paintCommunity(); };
+$('comShow').onclick = () => paintCommunity(true);
 
 // ---- Node calibration screen ----
 const nd = { file: null, nodes: [], profile: null, rig: null };

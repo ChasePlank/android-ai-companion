@@ -23,10 +23,16 @@ const merge = (base, over) => {
   return out;
 };
 
+/** Only these characters can have a Letta/imported agent. Everyone else is plain: the local model, no agent files at all. */
+export const AGENT_CHARACTERS = ['Roxanne', 'Loona'];
+const AGENT_SETTING = { Roxanne: 'activeAgent', Loona: 'loonaAgent' };
+export const charSlug = (name) => String(name ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'character';
+
 export class Store {
   /** assetsDir holds bundled letta/persona.md, memory.md, sync_token.txt (gitignored, filled by tools/fetch_roxanne_files.py). */
   constructor({ dataDir = defaultDataDir(), assetsDir, fetchImpl = fetch, env = process.env, lockToOwner = false } = {}) {
     this.lockToOwner = lockToOwner; this.session = null; // { login, token, owner }
+    this.char = 'Roxanne'; // the character the chat is currently with; agent files and history follow it
     this.root = dataDir; this.dir = dataDir; this.assets = assetsDir; this.fetch = fetchImpl; this.env = env;
     fs.mkdirSync(path.join(this.dir, 'letta'), { recursive: true });
     this.useProfile();
@@ -59,14 +65,14 @@ export class Store {
   settings() {
     const s = this.#rawSettings();
     if (this.guest) { // not signed in: no Letta, no repo/code tools, no memory sync, no saved agents
-      return { ...s, provider: 'openai', activeAgent: '', memoryToken: '', letta: { ...s.letta, apiKey: '', agentId: '' }, tools: { ...s.tools, enabled: false, roots: [], githubToken: '', commands: false }, sync: { ...s.sync, enabled: false } };
+      return { ...s, provider: 'openai', activeAgent: '', loonaAgent: '', memoryToken: '', letta: { ...s.letta, apiKey: '', agentId: '' }, tools: { ...s.tools, enabled: false, roots: [], githubToken: '', commands: false }, sync: { ...s.sync, enabled: false } };
     }
     if (this.sessionToken && !s.tools.githubToken) s.tools = { ...s.tools, githubToken: this.sessionToken };
     return s;
   }
   saveSettings(patch, { internal = false } = {}) {
-    const allowed = [...(internal ? ['dev', 'relationship', 'devOverride'] : []), 'provider', 'openai', 'letta', 'memoryToken', 'speech', 'activeAgent', 'tools', 'sync', 'voice', 'activeModel', 'meshHidden'];
-    const ownerOnly = ['letta', 'memoryToken', 'activeAgent', 'tools', 'sync'];
+    const allowed = [...(internal ? ['dev', 'relationship', 'devOverride', 'community'] : []), 'provider', 'openai', 'letta', 'memoryToken', 'speech', 'activeAgent', 'loonaAgent', 'tools', 'sync', 'voice', 'activeModel', 'meshHidden'];
+    const ownerOnly = ['letta', 'memoryToken', 'activeAgent', 'loonaAgent', 'tools', 'sync'];
     const clean = Object.fromEntries(Object.entries(patch ?? {}).filter(([k]) => allowed.includes(k) && !(this.guest && ownerOnly.includes(k))));
     if (this.guest && clean.provider === 'letta') delete clean.provider;
     if (clean.provider && !['openai', 'letta'].includes(clean.provider)) throw new Error('Unknown provider');
@@ -85,7 +91,11 @@ export class Store {
     }
     return out;
   }
-  active() { const a = this.settings().activeAgent; return a && this.agents().some((x) => x.slug === a) ? a : null; }
+  /** Switches which character the agent/memory/history methods below act for. */
+  useCharacter(name) { this.char = String(name || 'Roxanne'); }
+  hasAgentSlot(char = this.char) { return AGENT_CHARACTERS.includes(char); }
+  /** The imported agent bound to this character, or null. Only Roxanne and Loona can have one. */
+  active(char = this.char) { const k = AGENT_SETTING[char]; if (!k) return null; const a = this.settings()[k]; return a && this.agents().some((x) => x.slug === a) ? a : null; }
   #block(slug, label) { return path.join(this.agentsDir(), slug, 'blocks', `${label}.md`); }
   blocks() {
     const a = this.active(); if (!a) return [];
@@ -102,6 +112,7 @@ export class Store {
 
   persona() {
     if (this.active()) return this.readBlock('persona');
+    if (this.char !== 'Roxanne') return null;
     try { return fs.readFileSync(this.#p('letta/persona.md'), 'utf8'); } catch { return this.#asset('persona.md'); }
   }
   memory() {
@@ -109,24 +120,40 @@ export class Store {
       const labels = this.blocks().filter((l) => l !== 'persona').sort((a, b) => (a === 'human' ? -1 : b === 'human' ? 1 : a.localeCompare(b)));
       return labels.map((l) => (l === 'human' ? this.readBlock(l) : `## ${l}\n${this.readBlock(l)}`)).join('\n\n') || null;
     }
+    if (this.char !== 'Roxanne') return null;
     try { return fs.readFileSync(this.#p('letta/memory.md'), 'utf8'); } catch { return this.#asset('memory.md'); }
+  }
+  /** A character's persona without switching the chat's current character (used by background work). */
+  personaFor(char) {
+    const a = this.active(char);
+    if (a) { try { return fs.readFileSync(this.#block(a, 'persona'), 'utf8'); } catch { return null; } }
+    if (char !== 'Roxanne') return null;
+    try { return fs.readFileSync(this.#p('letta/persona.md'), 'utf8'); } catch { return this.#asset('persona.md'); }
   }
   hasPersona() { return !!this.persona(); }
 
   // ---- cross-device sync layout + persisted chat history (see agent-sync.js) ----
   syncToken() { return this.notOwner ? (this.sessionToken ?? null) : this.#token(); }
-  agentLayout() { const a = this.active(); return a ? { root: path.join(this.agentsDir(), a), key: a, imported: true } : { root: this.#p('letta'), key: 'roxanne', imported: false }; }
-  appendHistory(role, content) {
+  /** Where a character's files live. Roxanne without an agent keeps the original letta folder; a character with an agent uses the agent's folder; everyone else gets chars/<name>. */
+  agentLayout(char = this.char) {
+    const a = this.active(char);
+    if (a) return { root: path.join(this.agentsDir(), a), key: a, imported: true, syncable: true };
+    if (char === 'Roxanne') return { root: this.#p('letta'), key: 'roxanne', imported: false, syncable: true };
+    return { root: this.#p('chars', charSlug(char)), key: charSlug(char), imported: false, syncable: false };
+  }
+  /** Every agent-backed layout that can be synced to the phone (Roxanne, plus Loona when she has an agent). */
+  syncLayouts() { const out = [this.agentLayout('Roxanne')]; const l = this.active('Loona'); if (l) out.push(this.agentLayout('Loona')); return out.filter((x, i, a) => a.findIndex((y) => y.key === x.key) === i); }
+  appendHistory(role, content, extra = {}) {
     const { root } = this.agentLayout(); const ts = Date.now(); const d = new Date(ts);
     const f = path.join(root, 'history', `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}.jsonl`);
     fs.mkdirSync(path.dirname(f), { recursive: true });
-    fs.appendFileSync(f, JSON.stringify({ id: `${ts.toString(36)}-${Math.random().toString(36).slice(2, 8)}`, ts, role, content: String(content).slice(0, 8000) }) + '\n');
+    fs.appendFileSync(f, JSON.stringify({ id: `${ts.toString(36)}-${Math.random().toString(36).slice(2, 8)}`, ts, role, content: String(content).slice(0, 8000), ...(extra.rel ? { rel: extra.rel } : {}) }) + '\n');
   }
   /** Last `n` chat messages across devices, oldest first. */
-  recentHistory(n = 12) {
-    const dir = path.join(this.agentLayout().root, 'history'); const rows = [];
+  recentHistory(n = 12, withMeta = false, char = this.char) {
+    const dir = path.join(this.agentLayout(char).root, 'history'); const rows = [];
     const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /^\d{4}-\d{2}\.jsonl$/.test(f)).sort().slice(-2) : [];
-    for (const f of files) for (const l of fs.readFileSync(path.join(dir, f), 'utf8').split('\n')) { try { const o = JSON.parse(l); if ((o.role === 'user' || o.role === 'assistant') && typeof o.content === 'string') rows.push({ role: o.role, content: o.content }); } catch { /* skip */ } }
+    for (const f of files) for (const l of fs.readFileSync(path.join(dir, f), 'utf8').split('\n')) { try { const o = JSON.parse(l); if ((o.role === 'user' || o.role === 'assistant') && typeof o.content === 'string') rows.push(withMeta ? { role: o.role, content: o.content, rel: o.rel ?? null } : { role: o.role, content: o.content }); } catch { /* skip */ } }
     return rows.slice(-n);
   }
 
@@ -140,9 +167,10 @@ export class Store {
     const hist = [path.join(this.#p('letta'), 'history')];
     if (fs.existsSync(this.agentsDir())) for (const d of fs.readdirSync(this.agentsDir())) hist.push(path.join(this.agentsDir(), d, 'history'));
     for (const h of hist) fs.rmSync(h, { recursive: true, force: true });
+    fs.rmSync(this.#p('chars'), { recursive: true, force: true }); fs.rmSync(this.#p('community'), { recursive: true, force: true });
     fs.rmSync(this.#p('calibration'), { recursive: true, force: true });
     const cur = this.#rawSettings();
-    const next = { ...cur, relationship: {}, dev: { enabled: false, fails: 0, locked: false }, devOverride: { on: false, scores: {} }, meshHidden: {}, activeModel: '', provider: 'openai', activeAgent: '',
+    const next = { ...cur, relationship: {}, dev: { enabled: false, fails: 0, locked: false }, devOverride: { on: false, scores: {} }, meshHidden: {}, activeModel: '', provider: 'openai', activeAgent: '', loonaAgent: '', community: {},
       letta: { ...cur.letta, apiKey: '', agentId: '' }, tools: { ...cur.tools, githubToken: '', enabled: false } };
     fs.writeFileSync(this.#p('settings.json'), JSON.stringify(next, null, 2));
   }
@@ -180,7 +208,7 @@ export class Store {
 
   /** Appends model-written notes. Serialised so concurrent replies cannot interleave. Returns the notes actually added. */
   addNotes(notes) {
-    if (this.guest) return Promise.resolve([]);
+    if (this.guest || (this.char !== 'Roxanne' && !this.active())) return Promise.resolve([]);
     const job = this.chain.then(async () => {
       if (this.active()) { // imported agents keep memory in their own human block; never synced to the Roxanne repo
         const { text, added } = mergeNotes(this.readBlock('human') ?? '', notes);

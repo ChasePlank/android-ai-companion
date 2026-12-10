@@ -32,12 +32,14 @@ export async function runSync(store, { fetchImpl = fetch, device = 'desktop' } =
   const s = store.settings().sync; const token = store.syncToken();
   if (!s?.repo) throw new Error('Set a sync repo first');
   if (!token) throw new Error('Add a GitHub token with access to the sync repo first');
-  const { root, key, imported } = store.agentLayout();
-  const pattern = imported ? PATTERNS.imported : PATTERNS.builtin;
-  const remote = new GitHubRemote({ repo: s.repo, token, prefix: `companion/${key}/`, fetchImpl });
-  const list = remote.list.bind(remote); remote.list = async () => (await list()).filter((p) => pattern.test(p));
-  const baseRoot = path.join(root, '.syncbase');
-  const res = await syncAll({ local: diskAdapter(root, pattern), bases: diskAdapter(baseRoot, pattern), remote, device });
+  const res = { pulled: 0, pushed: 0, merged: 0, conflicts: 0, files: 0 };
+  for (const { root, key, imported } of store.syncLayouts()) {
+    const pattern = imported ? PATTERNS.imported : PATTERNS.builtin;
+    const remote = new GitHubRemote({ repo: s.repo, token, prefix: `companion/${key}/`, fetchImpl });
+    const list = remote.list.bind(remote); remote.list = async () => (await list()).filter((p) => pattern.test(p));
+    const r = await syncAll({ local: diskAdapter(root, pattern), bases: diskAdapter(path.join(root, '.syncbase'), pattern), remote, device });
+    for (const k of Object.keys(res)) res[k] += r[k] ?? 0;
+  }
   // Node calibration is shared by every agent and both devices: one file per model, newest edit wins.
   const dataRoot = store.dataDir();
   const shared = new GitHubRemote({ repo: s.repo, token, prefix: 'companion/_shared/', fetchImpl });

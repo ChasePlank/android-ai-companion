@@ -76,3 +76,12 @@ npm install
 npm test            # unit + server tests (no browser needed)
 npm run build && node scripts/e2e.mjs   # headless Chrome: model loads, a reply moves the bones
 ```
+
+
+## Characters, history and the community
+
+- **Agents are only for Roxanne and Loona.** Pick each one's imported agent in Settings. Every other character runs on the local model alone, with its own persona line and no agent files.
+- **Each character has its own conversation.** Switching characters clears the chat window and shows only what was said with that character; switching back brings it back.
+- **Every character knows the relationship system.** It shapes how they act; they only say the level or points when developer mode is on. In developer mode the level and points show above the text box and each message shows the points it added or took.
+- **Every model can move.** Roxanne uses her hand-tuned rig. For everyone else the app works out the head, neck, spine, eyes, ears, arms and tail from the model's own skeleton (`shared/autorig.js`), so gestures and `[MOVE]` work. Parts a model lacks are simply left out. Your saved node defaults and limits still apply. `node scripts/verify-autorig.mjs "Fredina" out-dir` renders each gesture to check a rig.
+- **Character community.** After an hour with no activity (and while the app is open) the characters chat in pairs, one chat every few minutes, and stop as soon as you are back. Characters who know each other (Fredina, Chiku, Bonfie, Marie and Fexa; Roxanne and Glamrock Chica) share more about you, in general terms, and weigh each other's opinions more. Strangers share almost nothing and slowly get to know each other. Settings has an on/off switch, the idle time, and a log of recent chats.
