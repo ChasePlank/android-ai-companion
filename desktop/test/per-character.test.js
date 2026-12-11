@@ -14,7 +14,7 @@ async function mk(llm) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pc-')); const models = path.join(dir, 'm'); fs.mkdirSync(models); const assets = path.join(dir, 'a'); fs.mkdirSync(assets);
   fs.writeFileSync(path.join(assets, 'persona.md'), 'I am Roxanne, proud wolf.'); fs.writeFileSync(path.join(assets, 'memory.md'), 'Chase likes FNAF.\n');
   for (const c of CHARACTERS) fs.writeFileSync(path.join(models, c.file), glb());
-  const store = new Store({ dataDir: path.join(dir, 'd'), assetsDir: assets, env: {} });
+  const store = new Store({ dataDir: path.join(dir, 'd'), assetsDir: assets, env: {} }); store.saveSettings({ web: { enabled: false } }); // these tests are about prompts, not web tools
   const { server, port } = await startServer({ store, distDir: dir, modelsDir: models, port: 0, llm });
   const base = `http://127.0.0.1:${port}`, H = { 'X-Companion': '1', 'Content-Type': 'application/json' };
   const post = (u, o) => fetch(base + u, { method: 'POST', headers: H, body: JSON.stringify(o) });
@@ -79,7 +79,7 @@ test('relationshipPrompt scales warmth with the level', () => {
 test('server: confirmed hearsay changes the listener\'s score, shown only in developer mode', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hs-')); const models = path.join(dir, 'm'); fs.mkdirSync(models);
   for (const c of CHARACTERS.filter((x) => ['Fredina', 'Chiku'].includes(x.name))) fs.writeFileSync(path.join(models, c.file), glb()); // only these two exist, so they are the pair
-  const store = new Store({ dataDir: path.join(dir, 'd'), assetsDir: dir, env: {} });
+  const store = new Store({ dataDir: path.join(dir, 'd'), assetsDir: dir, env: {} }); store.saveSettings({ web: { enabled: false } });
   const { server, port, state } = await startServer({ store, distDir: dir, modelsDir: models, port: 0, llm: { chatOpenAI: async (a) => (a.system.startsWith('You write one general') ? 'g' : 'Fredina: The user was rude.\nChiku: Ugh.') } });
   const H = { 'X-Companion': '1', 'Content-Type': 'application/json' }; const post = (u, o) => fetch(`http://127.0.0.1:${port}${u}`, { method: 'POST', headers: H, body: JSON.stringify(o) });
   const use = (n) => post('/api/settings', { activeModel: CHARACTERS.find((c) => c.name === n).file });
@@ -91,5 +91,22 @@ test('server: confirmed hearsay changes the listener\'s score, shown only in dev
     await use('Chiku'); const r = await (await post('/api/chat', { message: 'you are stupid' })).json();
     assert.equal(r.rel.extra, -5); assert.deepEqual(r.rel.from, ['Fredina']); assert.ok(r.rel.score < 100 - 10);
     const h = await (await fetch(`http://127.0.0.1:${port}/api/history`)).json(); assert.equal(h.messages.find((m) => m.rel)?.rel.extra, -5);
+  } finally { server.close(); }
+});
+
+test('voice: each recording is kept, up to a limit, and settings saves cannot overwrite them or leak the key', async () => {
+  const { server, post, get, store } = await mk({ chatOpenAI: async () => 'ok' });
+  try {
+    const print = (p) => ({ v: 1, c: Array(12).fill(1), sd: Array(12).fill(0.5), p, ps: 0.1, n: 8 });
+    assert.equal((await get('/api/voiceprint')).count, 0);
+    for (let i = 0; i < 14; i++) assert.equal((await post('/api/voiceprint', { print: print(6 + i / 10) })).status, 200);
+    assert.equal((await post('/api/voiceprint', { print: { v: 1 } })).status, 400);
+    const v = await get('/api/voiceprint'); assert.equal(v.count, 12); assert.equal(v.prints.at(-1).p, 6 + 13 / 10); assert.equal(v.onlyMyVoice, true);
+    await post('/api/settings', { listen: { enabled: true, voiceThreshold: '1.3', voiceprints: [] }, web: { googleKey: 'secret-key' } });
+    assert.equal((await get('/api/voiceprint')).count, 12); // the form cannot wipe them
+    const s = await get('/api/settings'); assert.equal(s.web.googleKey, '••••'); assert.equal(s.listen.voiceprints, undefined);
+    await post('/api/settings', { web: { googleKey: '••••' } }); assert.equal(store.settings().web.googleKey, 'secret-key'); // the mask never overwrites it
+    await fetch(server.address ? `http://127.0.0.1:${server.address().port}/api/voiceprint` : '', { method: 'DELETE', headers: { 'X-Companion': '1' } });
+    assert.equal((await get('/api/voiceprint')).count, 0);
   } finally { server.close(); }
 });

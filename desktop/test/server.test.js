@@ -11,7 +11,7 @@ const mk = (llm, fetchImpl) => {
   fs.writeFileSync(path.join(assets, 'persona.md'), '---\ndescription: d\n---\nI am Roxanne.');
   fs.writeFileSync(path.join(assets, 'memory.md'), 'Chase likes FNAF.\n');
   const dist = path.join(root, 'dist'); fs.mkdirSync(dist); fs.writeFileSync(path.join(dist, 'index.html'), 'ok');
-  const store = new Store({ dataDir: path.join(root, 'data'), assetsDir: assets, fetchImpl, env: {} });
+  const store = new Store({ dataDir: path.join(root, 'data'), assetsDir: assets, fetchImpl, env: {} }); store.saveSettings({ web: { enabled: false } });
   return startServer({ store, distDir: dist, modelsDir: root, llm }).then((s) => ({ ...s, store, root }));
 };
 const post = (port, p, body, headers = { 'X-Companion': '1' }) => fetch(`http://127.0.0.1:${port}${p}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });

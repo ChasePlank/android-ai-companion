@@ -101,3 +101,9 @@ Closing the window hides Alongside in the tray (default on) and starts it hidden
 
 ## Only my voice
 Settings → Listening → "Teach it my voice" records 30 seconds of you talking and stores a small voiceprint (12 averaged speech-shape numbers plus your pitch range; no audio). With "Only listen to my voice" on (the default), each utterance is checked against it before anything is sent for transcription, so TV and other people are dropped. If that option is on but no voiceprint exists yet, nothing is listened to. "Voice match strictness" tunes it (lower is stricter). This is classical signal processing, not a neural speaker model: it was checked against synthetic voices only, so it should be tested with your real voice and TV, and the strictness adjusted.
+
+## Web research
+Characters running on the local model get `web_search` and `web_read` (Settings → Web research, on by default). Search uses DuckDuckGo with no setup, or Google Programmable Search (API key + engine ID) or your own SearXNG server. Pages are turned into plain text and treated as untrusted; addresses on your own network are blocked, including after redirects. The phone has the same two tools (DuckDuckGo). Roxanne and Loona on a Letta agent keep the tools their agent has.
+
+## Several voice recordings
+Settings → Listening → "Add a recording of my voice (20 s)" can be pressed several times (up to 12 are kept), e.g. normal, quiet, tired, far from the mic. A voice only has to match one of them. The Strict/Loose slider sets how close that match must be.

@@ -271,7 +271,7 @@ sf.addEventListener('submit', async (e) => {
   setListening(!!patch.listen?.enabled);
 });
 boot().then(() => api('/api/settings')).then((s) => setListening(!!s.listen?.enabled)).catch(() => {});
-$('vpEnroll').onclick = async () => { $('vpEnroll').disabled = true; try { const e = await enrollVoice(30, (t) => { $('vpOut').textContent = `Keep talking normally… ${t}s`; }); $('vpOut').textContent = e || 'Saved. Only your voice will be kept from now on.'; } catch (e) { $('vpOut').textContent = `Could not use the microphone: ${e.message}`; } finally { $('vpEnroll').disabled = false; } };
+$('vpEnroll').onclick = async () => { $('vpEnroll').disabled = true; try { const e = await enrollVoice(20, (t) => { $('vpOut').textContent = `Keep talking normally… ${t}s`; }); const n = (await refreshVoice())?.count ?? 0; $('vpOut').textContent = e || `Saved (${n} recording${n === 1 ? '' : 's'}). Add more for a wider range of your voice.`; } catch (e) { $('vpOut').textContent = `Could not use the microphone: ${e.message}`; } finally { $('vpEnroll').disabled = false; } };
 $('vpClear').onclick = async () => { await fetch('/api/voiceprint', { method: 'DELETE' }); await refreshVoice(); $('vpOut').textContent = 'Voiceprint removed.'; };
 $('lisShow').onclick = async () => { const r = await api('/api/listen'); $('lisOut').textContent = r.details || 'Nothing yet.'; };
 $('lisClear').onclick = async () => { await fetch('/api/listen', { method: 'DELETE' }); $('lisOut').textContent = 'Forgotten.'; };

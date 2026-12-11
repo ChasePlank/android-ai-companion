@@ -65,8 +65,9 @@
     <label><input type="checkbox" name="listen.enabled"> Let the characters listen to me through the microphone (off by default)</label>
     <label><input type="checkbox" name="listen.onlyWhenNamed"> Only keep things I say after naming a character (best protection against TV and other people)</label>
     <label><input type="checkbox" name="listen.onlyMyVoice"> Only listen to my voice (needs the voiceprint below; ignores TV and other people)</label>
-    <label>Voice match strictness <input type="number" name="listen.voiceThreshold" min="0.3" max="3" step="0.1" style="width:5em"> (lower is stricter; 1 is normal)</label>
-    <div class="row"><button type="button" id="vpEnroll">Teach it my voice (30 s)</button><button type="button" id="vpClear">Forget my voiceprint</button></div><div id="vpOut" role="status"></div>
+    <label>Voice match <span class="row"><span>Strict</span><input type="range" name="listen.voiceThreshold" min="0.4" max="2.5" step="0.1" style="flex:1" aria-label="Voice match from strict to loose"><span>Loose</span></span></label>
+    <div class="row"><button type="button" id="vpEnroll">Add a recording of my voice (20 s)</button><button type="button" id="vpClear">Forget my voice</button></div><div id="vpOut" role="status"></div>
+    <small>Add several recordings (normal voice, quiet, tired, further from the microphone, different rooms). A new voice only needs to match one of them.</small>
     <label>Speech-to-text URL (optional) <input name="listen.sttUrl" placeholder="uses your model server's /audio/transcriptions"></label>
     <label>Transcription model <input name="listen.sttModel" placeholder="whisper-1"></label>
     <div class="row"><button type="button" id="lisShow">Show what they've learned</button><button type="button" id="lisClear">Forget it all</button></div><pre id="lisOut" role="status"></pre>
@@ -78,6 +79,12 @@
     <label><input type="checkbox" name="background.startAtLogin"> Start with Windows (hidden in the tray)</label>
     <div id="comState" role="status"></div><div class="row"><button type="button" id="comSave">Save</button><button type="button" id="comShow">Show recent chats</button></div><div id="comLog"></div>
     <small>They chat in pairs about themselves and, in general terms, about you. Characters who know each other (for example Fredina, Chiku, Bonfie, Marie and Fexa) share more and listen more; strangers share little. It pauses as soon as you are back. Closing the window only hides it in the tray; use Quit in the tray menu to stop it completely. Your local model server (for example Ollama) must also be running.</small></fieldset>
+  <fieldset><legend>Web research</legend>
+    <label><input type="checkbox" name="web.enabled"> Let the characters search the web and read pages (local model)</label>
+    <label>Search engine <select name="web.engine"><option value="duckduckgo">DuckDuckGo (no setup)</option><option value="google">Google Programmable Search</option><option value="searxng">My SearXNG server</option></select></label>
+    <label>Google API key <input name="web.googleKey" type="password" autocomplete="off"></label><label>Google search engine ID (cx) <input name="web.googleCx"></label>
+    <label>SearXNG address <input name="web.searxUrl" placeholder="http://localhost:8080"></label>
+    <small>Pages are read as plain text. Addresses on your own network are blocked, and page text is treated as untrusted. Google needs a free Programmable Search key from Google; without one, DuckDuckGo is used.</small></fieldset>
   <fieldset><legend>Agent tools (local model only)</legend>
     <label><input type="checkbox" name="tools.enabled"> Let the agent use tools</label>
     <label>Folders it may read (one absolute path per line) <textarea id="roots" rows="3" placeholder="C:\Users\you\code"></textarea></label>

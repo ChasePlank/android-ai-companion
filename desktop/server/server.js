@@ -99,7 +99,7 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
   const rawBody = (req, limit) => new Promise((ok, bad) => { let n = 0; const c = []; req.on('data', (d) => { n += d.length; if (n > limit) { bad(Object.assign(new Error('File too large'), { code: 413 })); req.destroy(); } else c.push(d); }); req.on('end', () => ok(Buffer.concat(c))); req.on('error', bad); });
   const json = (res, code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
   const body = (req) => new Promise((ok, bad) => { let n = 0; const c = []; req.on('data', (d) => { n += d.length; if (n > 65536) { bad(new Error('Body too large')); req.destroy(); } else c.push(d); }); req.on('end', () => { try { ok(JSON.parse(Buffer.concat(c).toString() || '{}')); } catch { bad(new Error('Bad JSON')); } }); });
-  const publicSettings = (s) => ({ ...s, tools: { ...s.tools, githubToken: s.tools.githubToken ? '••••' : '' }, openai: { ...s.openai, apiKey: s.openai.apiKey ? '••••' : '' }, letta: { ...s.letta, apiKey: s.letta.apiKey ? '••••' : '' }, memoryToken: s.memoryToken ? '••••' : '' });
+  const publicSettings = (s) => ({ ...s, tools: { ...s.tools, githubToken: s.tools.githubToken ? '••••' : '' }, openai: { ...s.openai, apiKey: s.openai.apiKey ? '••••' : '' }, letta: { ...s.letta, apiKey: s.letta.apiKey ? '••••' : '' }, memoryToken: s.memoryToken ? '••••' : '', web: { ...s.web, googleKey: s.web?.googleKey ? '••••' : '' }, listen: { ...s.listen, voiceprint: undefined, voiceprints: undefined } });
   let current = null;
   state.sync = { running: false, last: null, error: null };
   async function sync() {
@@ -184,9 +184,11 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
         if (url.pathname !== '/api/community' && url.pathname !== '/api/approvals' && url.pathname !== '/api/status') community.activity(); // the user is here: pause the characters' own chats
         if (url.pathname === '/api/active' && req.method === 'POST') return json(res, 200, { ok: true });
         if (url.pathname === '/api/voiceprint') { // the user's own voiceprint (numbers only, never audio); owner/guest rules as for listening
-          if (req.method === 'GET') { const l = store.settings().listen ?? {}; return json(res, 200, { has: validPrint(l.voiceprint), print: validPrint(l.voiceprint) ? l.voiceprint : null, onlyMyVoice: l.onlyMyVoice !== false, threshold: Number(l.voiceThreshold) || 1 }); }
-          if (req.method === 'DELETE') { store.saveSettings({ listen: { voiceprint: null, onlyMyVoice: false } }); return json(res, 200, { ok: true }); }
-          if (req.method === 'POST') { const { print } = await body(req); if (!validPrint(print)) return json(res, 400, { error: 'That voiceprint is not valid' }); store.saveSettings({ listen: { voiceprint: print, onlyMyVoice: true } }); return json(res, 200, { ok: true }); }
+          const prints = () => { const l = store.settings().listen ?? {}; return [...(validPrint(l.voiceprint) ? [l.voiceprint] : []), ...(Array.isArray(l.voiceprints) ? l.voiceprints.filter(validPrint) : [])]; };
+          if (req.method === 'GET') { const l = store.settings().listen ?? {}; const p = prints(); return json(res, 200, { has: p.length > 0, count: p.length, prints: p, onlyMyVoice: l.onlyMyVoice !== false, threshold: Number(l.voiceThreshold) || 1 }); }
+          if (req.method === 'DELETE') { store.saveSettings({ listen: { voiceprint: null, voiceprints: [], onlyMyVoice: false } }); return json(res, 200, { ok: true }); }
+          if (req.method === 'POST') { const { print } = await body(req); if (!validPrint(print)) return json(res, 400, { error: 'That voiceprint is not valid' }); // each recording is its own voiceprint; matching any one is enough
+            const all = [...prints(), print].slice(-12); store.saveSettings({ listen: { voiceprint: null, voiceprints: all, onlyMyVoice: true } }); return json(res, 200, { ok: true, count: all.length }); }
         }
         if (url.pathname === '/api/listen' && req.method === 'GET') return json(res, 200, { enabled: listener.cfg().enabled, details: listener.details() });
         if (url.pathname === '/api/listen' && req.method === 'DELETE') { listener.clear(); return json(res, 200, { ok: true }); }
@@ -213,6 +215,7 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
           // The UI shows masked secrets; never write the mask back over a real secret.
           for (const sec of [['openai', 'apiKey'], ['letta', 'apiKey']]) if (patch[sec[0]]?.[sec[1]] === '••••') delete patch[sec[0]][sec[1]];
           if (patch.memoryToken === '••••') delete patch.memoryToken;
+          if (patch.web?.googleKey === '••••') delete patch.web.googleKey; if (patch.listen) { delete patch.listen.voiceprint; delete patch.listen.voiceprints; } // voiceprints only change through /api/voiceprint
           if (patch.sync && (typeof patch.sync.repo !== 'string' || !/^[\w.-]+\/[\w.-]+$/.test(patch.sync.repo))) throw Object.assign(new Error('Sync repo must look like owner/name'), { code: 400 });
           const saved = store.saveSettings(patch);
           if (agentChanged) state.hist.clear();

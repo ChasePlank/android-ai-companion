@@ -3,7 +3,7 @@
 import { isUser, enroll, RATE } from '../shared/voiceprint.js';
 const api = async (url, opts) => (await fetch(url, opts)).json();
 let vp = null; // { print, threshold } when only-my-voice is on
-export async function refreshVoice() { const r = await api('/api/voiceprint').catch(() => null); vp = r?.has && r.onlyMyVoice ? { print: r.print, threshold: r.threshold } : null; return r; }
+export async function refreshVoice() { const r = await api('/api/voiceprint').catch(() => null); vp = r?.has && r.onlyMyVoice ? { prints: r.prints, threshold: r.threshold } : null; return r; }
 const pcmOf = async (blob) => { const c = new AudioContext(); try { const b = await c.decodeAudioData(await blob.arrayBuffer()); return { pcm: b.getChannelData(0), rate: b.sampleRate }; } finally { c.close(); } };
 
 /** Records `seconds` of the user talking, cuts it into short stretches and stores a voiceprint (numbers only). Returns an error string or ''. */
@@ -30,7 +30,7 @@ export async function setListening(enabled) {
     if (level > 0.02) { quiet = 0; if (!rec) {
       chunks = []; started = Date.now(); rec = new MediaRecorder(stream, { mimeType: 'audio/webm' });
       rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-      rec.onstop = async () => { const blob = new Blob(chunks, { type: 'audio/webm' }); rec = null; if (blob.size > 6000 && Date.now() - started > 1200) { try { if (vp) { const { pcm, rate } = await pcmOf(blob); if (!isUser(vp.print, pcm, rate, vp.threshold)) return; } await api('/api/listen', { method: 'POST', headers: { 'Content-Type': 'audio/webm' }, body: blob }); } catch { /* server busy */ } } };
+      rec.onstop = async () => { const blob = new Blob(chunks, { type: 'audio/webm' }); rec = null; if (blob.size > 6000 && Date.now() - started > 1200) { try { if (vp) { const { pcm, rate } = await pcmOf(blob); if (!vp.prints.some((p) => isUser(p, pcm, rate, vp.threshold))) return; // matching any one recording is enough } await api('/api/listen', { method: 'POST', headers: { 'Content-Type': 'audio/webm' }, body: blob }); } catch { /* server busy */ } } };
       rec.start(); } }
     else if (rec && ++quiet > 12) stop(); // about 1.2 s of silence ends an utterance
     if (rec && Date.now() - started > 25000) stop();
