@@ -48,13 +48,16 @@ const rule = (a, b, c, sent) => ({
   little: `${a} hardly knows ${b}, so ${a} only mentions the user in passing, in one vague phrase (for example the general mood), with no details.`,
 }[sharing(c)]);
 
-export function conversationPrompt({ a, b, c, digestA, digestB, personaA, personaB, sentA = null, sentB = null }) {
+// When what one was told differs from their own experience, nothing is thrown away: they say so, and both keep both sides.
+const both = (me, other, x) => (x ? `${other} once told ${me} the user had been ${x.told === 'mean' ? 'unkind' : 'kind'}, but ${me} has found the user ${x.found === 'mean' ? 'unkind' : 'kind'}. ${me} says so to ${other} and tells ${other} how it really went; neither takes back what they said, and both remember both sides.` : '');
+
+export function conversationPrompt({ a, b, c, digestA, digestB, personaA, personaB, sentA = null, sentB = null, contrastA = null, contrastB = null }) {
   const info = (n) => `${n} (${ROSTER[n]?.story ?? 'unknown'}): ${ROSTER[n]?.about ?? 'a companion character'}.`;
   const know = c >= 0.7 ? `${a} and ${b} know each other very well from their own story` : c >= 0.3 ? `${a} and ${b} have gotten to know each other a bit` : `${a} and ${b} barely know each other`;
   return [
     `You write a short private chat between two characters of a companion app while the user is away. Both are companions of the same user. ${know}.`,
     info(a), personaA ? `More about ${a}: ${personaA.replace(/\s+/g, ' ').slice(0, 700)}` : '', info(b), personaB ? `More about ${b}: ${personaB.replace(/\s+/g, ' ').slice(0, 700)}` : '',
-    rule(a, b, c, sentA), rule(b, a, c, sentB),
+    rule(a, b, c, sentA), rule(b, a, c, sentB), both(a, b, contrastA), both(b, a, contrastB),
     digestA ? `What ${a} knows about the user (general): ${digestA}` : '', digestB ? `What ${b} knows about the user (general): ${digestB}` : '',
     `Write exactly 4 lines, alternating, starting with ${a}, each in the form "Name: what they say". One or two sentences per line, in each character's own voice. They may react to and influence each other's opinions. No narration, no tags, no emojis.`,
   ].filter(Boolean).join('\n');
@@ -78,6 +81,6 @@ export function communityPrompt({ name, heard = [], familiarity = {}, available 
   const lines = [];
   if (known.length) lines.push('The other characters in this app, whom you know: ' + known.map(({ n, c }) => `${n} (${c >= 0.7 ? 'you know her very well' : 'you have gotten to know her'}; ${ROSTER[n]?.about ?? 'a companion'})`).join('; ') + '.');
   const recent = heard.filter((h) => h.w >= 0.15).slice(-5);
-  if (recent.length) lines.push('Things the others have told you when the user was away. This is hearsay: let it quietly colour how you see the user, never quote it, and never reveal it as a secret: ' + recent.map((h) => `${weightWord(h.w)} ${h.from} said: "${h.text}"`).join(' | '));
+  if (recent.length) lines.push('Things the others have told you when the user was away. This is hearsay: let it quietly colour how you see the user, never quote it, and never reveal it as a secret: ' + recent.map((h) => `${weightWord(h.w)} ${h.from} said: "${h.text}"${h.sent && h.mine && h.sent !== h.mine ? ` (but with you the user has been ${h.mine === 'mean' ? 'unkind' : 'kind'}; keep both in mind)` : ''}`).join(' | '));
   return lines.join('\n');
 }

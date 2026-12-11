@@ -29,14 +29,15 @@ export function createCommunity({ store, llm, getAvailable, now = () => Date.now
     return bad >= 1 && bad >= good ? 'mean' : good >= 2 && good > bad ? 'kind' : null;
   }
   /** The user has just insulted or complimented `name`. Hearsay that said the same thing about the user is now confirmed and moves the score by
-   *  up to 6 points, scaled by how much `name` trusts whoever told them. Hearsay that said the opposite is dropped. Each piece counts once. */
+   *  up to 6 points, scaled by how much `name` trusts whoever told them. Hearsay that said the opposite is NOT dropped: it stays, with this character's own experience recorded next to it (`mine`), and both sides are shared back
+   *  in later chats. Each piece counts once. */
   function confirm(name, kind) {
     if (store.guest || !cfg().enabled || (kind !== 'insult' && kind !== 'compliment')) return null;
     const want = kind === 'insult' ? 'mean' : 'kind'; const list = heardOf(name); const t = now(); let delta = 0; const from = []; let changed = false;
     for (const h of list) {
       if (!h.sent || h.done || t - h.at > HEARSAY_DAYS * DAY) continue;
       if (h.sent === want) { const d = Math.round(6 * h.w); if (d >= 1) { delta += kind === 'insult' ? -d : d; from.push(h.from); } h.done = 'confirmed'; changed = true; }
-      else { h.done = 'refuted'; changed = true; }
+      else { h.done = 'contrasted'; h.mine = want; changed = true; } // both sides are remembered; no points either way
     }
     if (changed) fs.writeFileSync(path.join(dir(), 'heard', `${charSlug(name)}.json`), JSON.stringify(list, null, 2));
     delta = Math.max(-10, Math.min(10, delta)); return delta ? { delta, from } : null;
@@ -63,8 +64,11 @@ export function createCommunity({ store, llm, getAvailable, now = () => Date.now
       const sd = state(); const [a, b] = pickPair(names, sd.familiarity, st.lastPair); const cl = closeness(sd.familiarity, a, b);
       const [dA, dB] = [await digest(a, ac.signal, settings), await digest(b, ac.signal, settings)];
       const sentA = cl >= 0.3 ? sentimentOf(a) : null, sentB = cl >= 0.3 ? sentimentOf(b) : null;
+      // What each has heard from the other that does not match their own experience (or that the user's later behaviour contradicted): shared back.
+      const contrast = (me, other, mine) => { const h = [...heardOf(me)].reverse().find((x) => x.from === other && x.sent && (x.mine ?? mine) && x.sent !== (x.mine ?? mine)); return h ? { told: h.sent, found: h.mine ?? mine } : null; };
+      const contrastA = contrast(a, b, sentA), contrastB = contrast(b, a, sentB);
       const persona = (n) => { try { return store.personaFor(n) ?? ''; } catch { return ''; } };
-      const system = conversationPrompt({ a, b, c: cl, digestA: dA, digestB: dB, personaA: persona(a), personaB: persona(b), sentA, sentB });
+      const system = conversationPrompt({ a, b, c: cl, digestA: dA, digestB: dB, personaA: persona(a), personaB: persona(b), sentA, sentB, contrastA, contrastB });
       const raw = await llm.chatOpenAI({ settings, system, history: [], user: `Write the chat between ${a} and ${b} now.`, signal: ac.signal });
       if (ac.signal.aborted || !away()) return null; // the user came back while it was being written
       const lines = parseScript(raw, a, b); if (!lines.length) return null;
@@ -72,7 +76,7 @@ export function createCommunity({ store, llm, getAvailable, now = () => Date.now
       const stamp = now();
       for (const [me, other] of [[a, b], [b, a]]) {
         const said = lines.filter((l) => l.who === other).map((l) => l.text).join(' ').slice(0, 320); if (!said) continue;
-        const sent = other === a ? sentA : sentB; const list = heardOf(me); list.push({ from: other, w: Math.round(cl * 100) / 100, text: said, at: stamp, ...(sent ? { sent } : {}) }); fs.writeFileSync(path.join(dir(), 'heard', `${charSlug(me)}.json`), JSON.stringify(list.slice(-MAX_HEARD), null, 2));
+        const sent = other === a ? sentA : sentB; const list = heardOf(me); list.push({ from: other, w: Math.round(cl * 100) / 100, text: said, at: stamp, ...(sent ? { sent } : {}), ...(((other === a ? sentB : sentA) ?? null) ? { mine: other === a ? sentB : sentA } : {}) }); fs.writeFileSync(path.join(dir(), 'heard', `${charSlug(me)}.json`), JSON.stringify(list.slice(-MAX_HEARD), null, 2));
       }
       const fresh = state(); const k = pairKey(a, b); fresh.familiarity[k] = Math.round(((fresh.familiarity[k] ?? 0) + LEARN_STEP) * 1000) / 1000; fresh.total = (fresh.total ?? 0) + 1; save('state.json', fresh);
       const entry = { at: stamp, a, b, closeness: Math.round(cl * 100) / 100, lines };

@@ -26,7 +26,7 @@ internal object CalibrationShare {
         for ((key, raw) in c.getSharedPreferences("model_node_calibration_v1", Context.MODE_PRIVATE).all) {
             val file = key.split(":").getOrNull(1)?.takeIf { it.isNotEmpty() } ?: continue
             val v = try { JSONObject(raw as? String ?: continue) } catch (e: Exception) { continue }
-            val defaults = JSONObject(); val limits = JSONObject()
+            val defaults = JSONObject(); val limits = JSONObject(); val labels = JSONObject()
             v.optJSONObject("defaults")?.let { d -> for (k in d.keys()) triple(d.optJSONArray(k))?.let { defaults.put(nodeName(k), it) } }
             v.optJSONObject("limits")?.let { l -> for (k in l.keys()) {
                 val m = Regex("^(.*):([012])$").matchEntire(k) ?: continue; val r = l.optJSONArray(k) ?: continue
@@ -34,7 +34,9 @@ internal object CalibrationShare {
                 val n = nodeName(m.groupValues[1]); val arr = limits.optJSONArray(n) ?: JSONArray().put(JSONObject.NULL).put(JSONObject.NULL).put(JSONObject.NULL).also { limits.put(n, it) }
                 arr.put(m.groupValues[2].toInt(), JSONArray().put(r.getDouble(0)).put(r.getDouble(1)))
             } }
-            out[file] = JSONObject().put("defaults", defaults).put("limits", limits).put("orientation", triple(v.optJSONArray("orientation")) ?: JSONArray().put(0).put(0).put(0))
+            // Names given on the phone ("Name selected node / edit alias") travel as labels.
+            v.optJSONObject("nodeAliases")?.let { a -> for (k in a.keys()) a.optString(k, "").trim().take(80).takeIf { it.isNotEmpty() }?.let { labels.put(nodeName(k), it) } }
+            out[file] = JSONObject().put("defaults", defaults).put("limits", limits).put("labels", labels).put("orientation", triple(v.optJSONArray("orientation")) ?: JSONArray().put(0).put(0).put(0))
         }
         return out
     }
@@ -50,8 +52,8 @@ internal object CalibrationShare {
             val f = File(root(c), "calibration/$enc.json"); if (!pat.matches("calibration/$enc.json")) continue
             f.parentFile?.mkdirs()
             val out = JSONObject(prof.toString()).put("updatedAt", System.currentTimeMillis())
-            // Names given to nodes on the desktop live in the same file; the phone does not edit them, so keep them.
-            try { if (f.isFile) JSONObject(f.readText()).optJSONObject("labels")?.let { out.put("labels", it) } } catch (e: Exception) { }
+            // Names given on the desktop live in the same file: keep any the phone has not named itself.
+            try { if (f.isFile) JSONObject(f.readText()).optJSONObject("labels")?.let { old -> val mine = out.optJSONObject("labels") ?: JSONObject().also { out.put("labels", it) }; for (k in old.keys()) if (!mine.has(k)) mine.put(k, old.getString(k)) } } catch (e: Exception) { }
             f.writeText(out.toString(2))
             p.edit().putString("h:$enc", h).apply()
         }

@@ -6,7 +6,7 @@ const AXES = ['x', 'y', 'z'];
 const fin = (v) => typeof v === 'number' && Number.isFinite(v);
 export const emptyProfile = () => ({ defaults: {}, limits: {}, orientation: [0, 0, 0], labels: {} });
 /** A name the user gave a node they did not recognise ("Left wrist"). Plain text, one line, 40 characters. */
-export const cleanLabel = (v) => String(v ?? '').replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+export const cleanLabel = (v) => String(v ?? '').replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
 const triple = (a) => (Array.isArray(a) && a.length === 3 && a.every(fin) ? a.map(Number) : null);
 
 export function cleanProfile(p, nodes) {
@@ -81,6 +81,7 @@ export function fromPhone(json) {
       const m = /^(.*):([012])$/.exec(k); if (!m || !Array.isArray(r) || !fin(r[0]) || !fin(r[1])) continue;
       const n = name(m[1]); p.limits[n] ??= [null, null, null]; p.limits[n][Number(m[2])] = [r[0], r[1]];
     }
+    for (const [k, a] of Object.entries(v.nodeAliases ?? {})) { const l = cleanLabel(a); if (l) p.labels[name(k)] = l; } // the phone's "Name selected node / edit alias"
     p.orientation = triple(v.orientation) ?? [0, 0, 0]; out[file] = p;
   }
   return out;

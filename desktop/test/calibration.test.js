@@ -71,3 +71,9 @@ test('node names: saved, cleaned, searchable by the agent, copied between models
   assert.deepEqual(cleanProfile(p, ['Bone_B']).labels, {}); assert.equal(transfer(p, ['Bone_A']).profile.labels.Bone_A, 'Left wrist');
   assert.equal(applyOp(p, { op: 'setLabel', node: 'Bone_A', label: '' }, nodes).labels.Bone_A, undefined);
 });
+
+test('phone node aliases arrive as labels', async () => {
+  const { fromPhone } = await import('../shared/calibration.js');
+  const out = fromPhone({ 'v1:m.glb:abc:x': { defaults: {}, limits: {}, orientation: [0, 0, 0], nodeAliases: { '12:Bone_7': 'left ear' } } });
+  assert.equal(out['m.glb'].labels.Bone_7, 'left ear');
+});

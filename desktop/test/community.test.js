@@ -79,10 +79,16 @@ test('hearsay: a close friend\'s report is confirmed when the user is mean to th
   assert.equal(c.confirm('Chiku', 'neutral'), null); // nothing to confirm on an ordinary message
   const r = c.confirm('Chiku', 'insult'); assert.equal(r.delta, -5); assert.deepEqual(r.from, ['Fredina']); // round(6 * 0.9)
   assert.equal(c.confirm('Chiku', 'insult'), null); // already used
-  // kind hearsay and a kind message: positive; kind hearsay but an insult: refuted, no points
+  // kind hearsay and a kind message: positive; kind hearsay but an insult: kept, contrasted, no points
   const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'cm-')); const s2 = new Store({ dataDir: dir2, assetsDir: dir2, env: {} }); let t2 = 0;
   const c2 = createCommunity({ store: s2, llm: { chatOpenAI: async (a) => (a.system.startsWith('You write one general') ? 'g' : 'Fredina: They were so kind.\nChiku: Nice.') }, getAvailable: () => ['Fredina', 'Chiku'], now: () => t2, setTimer: () => ({ unref() {} }) });
   c2.noteTreatment('Fredina', 'compliment'); c2.noteTreatment('Fredina', 'compliment'); t2 = 61 * 60000; await c2.tick();
-  assert.equal(c2.confirm('Chiku', 'insult'), null); assert.equal(c2.confirm('Chiku', 'compliment'), null); // the report was already refuted
+  assert.equal(c2.confirm('Chiku', 'insult'), null); assert.equal(c2.confirm('Chiku', 'compliment'), null); // already used, no points
+  const kept = JSON.parse(fs.readFileSync(path.join(dir2, 'community', 'heard', 'chiku.json'), 'utf8')); assert.equal(kept[0].sent, 'kind'); assert.equal(kept[0].mine, 'mean'); assert.match(communityPrompt({ name: 'Chiku', heard: kept, familiarity: {}, available: ['Chiku', 'Fredina'] }), /so kind|They were so kind[\s\S]*but with you the user has been unkind/);
   t2 += 4 * 86400000; assert.equal(c2.sentimentOf('Fredina'), null); // old treatment stops counting
+});
+
+test('conversationPrompt: a contrasting experience is shared back and both sides are kept', () => {
+  const p = conversationPrompt({ a: 'Fredina', b: 'Chiku', c: 0.9, sentA: 'kind', sentB: 'mean', contrastB: { told: 'kind', found: 'mean' } });
+  assert.match(p, /Fredina once told Chiku|Chiku once told/); assert.match(p, /both remember both sides/);
 });
