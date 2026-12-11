@@ -32,3 +32,13 @@ test('TV-style dialogue is filtered out; first-person speech passes; named-only 
   assert.equal(looksLikeUser('I started a new job at the bakery and my shift is at night'), true);
   assert.equal(addressed('hey Fredina I got a dog', ['Fredina', 'Roxanne']), true); assert.equal(addressed('I got a dog', ['Fredina']), false);
 });
+
+test('voiceprint settings round-trip and bad prints are rejected', async () => {
+  const { validPrint } = await import('../shared/voiceprint.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vp-')); const store = new Store({ dataDir: dir, assetsDir: dir, env: {} });
+  const print = { v: 1, c: Array(12).fill(1), sd: Array(12).fill(0.5), p: 6.9, ps: 0.1, n: 8 };
+  assert.equal(validPrint(print), true); assert.equal(validPrint({ ...print, c: [1] }), false);
+  store.saveSettings({ listen: { voiceprint: print, onlyMyVoice: true } }); store.saveSettings({ listen: { enabled: true } });
+  const l = store.settings().listen; assert.equal(l.onlyMyVoice, true); assert.deepEqual(l.voiceprint, print); // saving other listen settings keeps it
+  store.saveSettings({ listen: { voiceprint: null, onlyMyVoice: false } }); assert.equal(store.settings().listen.voiceprint, null);
+});

@@ -28,6 +28,7 @@ import { buildAutoRig } from '../shared/autorig.js';
 import { createCommunity } from './community.js';
 import { createListener } from './listen.js';
 import { detailsPrompt } from '../shared/listen.js';
+import { validPrint } from '../shared/voiceprint.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.glb': 'model/gltf-binary', '.map': 'application/json' };
@@ -182,6 +183,11 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
         if (req.method !== 'GET' && req.headers['x-companion'] !== '1') return json(res, 403, { error: 'Missing X-Companion header' });
         if (url.pathname !== '/api/community' && url.pathname !== '/api/approvals' && url.pathname !== '/api/status') community.activity(); // the user is here: pause the characters' own chats
         if (url.pathname === '/api/active' && req.method === 'POST') return json(res, 200, { ok: true });
+        if (url.pathname === '/api/voiceprint') { // the user's own voiceprint (numbers only, never audio); owner/guest rules as for listening
+          if (req.method === 'GET') { const l = store.settings().listen ?? {}; return json(res, 200, { has: validPrint(l.voiceprint), print: validPrint(l.voiceprint) ? l.voiceprint : null, onlyMyVoice: l.onlyMyVoice !== false, threshold: Number(l.voiceThreshold) || 1 }); }
+          if (req.method === 'DELETE') { store.saveSettings({ listen: { voiceprint: null, onlyMyVoice: false } }); return json(res, 200, { ok: true }); }
+          if (req.method === 'POST') { const { print } = await body(req); if (!validPrint(print)) return json(res, 400, { error: 'That voiceprint is not valid' }); store.saveSettings({ listen: { voiceprint: print, onlyMyVoice: true } }); return json(res, 200, { ok: true }); }
+        }
         if (url.pathname === '/api/listen' && req.method === 'GET') return json(res, 200, { enabled: listener.cfg().enabled, details: listener.details() });
         if (url.pathname === '/api/listen' && req.method === 'DELETE') { listener.clear(); return json(res, 200, { ok: true }); }
         if (url.pathname === '/api/listen' && req.method === 'POST') { // one short utterance of audio; never stored

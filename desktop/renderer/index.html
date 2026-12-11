@@ -64,6 +64,9 @@
   <fieldset><legend>Listening</legend>
     <label><input type="checkbox" name="listen.enabled"> Let the characters listen to me through the microphone (off by default)</label>
     <label><input type="checkbox" name="listen.onlyWhenNamed"> Only keep things I say after naming a character (best protection against TV and other people)</label>
+    <label><input type="checkbox" name="listen.onlyMyVoice"> Only listen to my voice (needs the voiceprint below; ignores TV and other people)</label>
+    <label>Voice match strictness <input type="number" name="listen.voiceThreshold" min="0.3" max="3" step="0.1" style="width:5em"> (lower is stricter; 1 is normal)</label>
+    <div class="row"><button type="button" id="vpEnroll">Teach it my voice (30 s)</button><button type="button" id="vpClear">Forget my voiceprint</button></div><div id="vpOut" role="status"></div>
     <label>Speech-to-text URL (optional) <input name="listen.sttUrl" placeholder="uses your model server's /audio/transcriptions"></label>
     <label>Transcription model <input name="listen.sttModel" placeholder="whisper-1"></label>
     <div class="row"><button type="button" id="lisShow">Show what they've learned</button><button type="button" id="lisClear">Forget it all</button></div><pre id="lisOut" role="status"></pre>

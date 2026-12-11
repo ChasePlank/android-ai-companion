@@ -1,6 +1,6 @@
 import { RoxanneViewer } from './viewer.js';
 import { ROXANNE_RIG } from '../shared/rig.js';
-import { setListening } from './listen.js';
+import { setListening, enrollVoice, refreshVoice } from './listen.js';
 
 const $ = (id) => document.getElementById(id);
 const api = async (path, body) => {
@@ -271,6 +271,8 @@ sf.addEventListener('submit', async (e) => {
   setListening(!!patch.listen?.enabled);
 });
 boot().then(() => api('/api/settings')).then((s) => setListening(!!s.listen?.enabled)).catch(() => {});
+$('vpEnroll').onclick = async () => { $('vpEnroll').disabled = true; try { const e = await enrollVoice(30, (t) => { $('vpOut').textContent = `Keep talking normally… ${t}s`; }); $('vpOut').textContent = e || 'Saved. Only your voice will be kept from now on.'; } catch (e) { $('vpOut').textContent = `Could not use the microphone: ${e.message}`; } finally { $('vpEnroll').disabled = false; } };
+$('vpClear').onclick = async () => { await fetch('/api/voiceprint', { method: 'DELETE' }); await refreshVoice(); $('vpOut').textContent = 'Voiceprint removed.'; };
 $('lisShow').onclick = async () => { const r = await api('/api/listen'); $('lisOut').textContent = r.details || 'Nothing yet.'; };
 $('lisClear').onclick = async () => { await fetch('/api/listen', { method: 'DELETE' }); $('lisOut').textContent = 'Forgotten.'; };
 // ---- character community ----

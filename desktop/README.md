@@ -98,3 +98,6 @@ Settings → Listening lets the characters hear you through the microphone while
 
 ## Staying in the background
 Closing the window hides Alongside in the tray (default on) and starts it hidden with Windows, so the community chats keep running. Quit from the tray menu to stop it. On the phone, the "listen for her name" service is sticky and survives swiping the app away; after a reboot or app update it restarts itself, or posts a tap-to-resume notification where Android refuses to start the microphone from boot.
+
+## Only my voice
+Settings → Listening → "Teach it my voice" records 30 seconds of you talking and stores a small voiceprint (12 averaged speech-shape numbers plus your pitch range; no audio). With "Only listen to my voice" on (the default), each utterance is checked against it before anything is sent for transcription, so TV and other people are dropped. If that option is on but no voiceprint exists yet, nothing is listened to. "Voice match strictness" tunes it (lower is stricter). This is classical signal processing, not a neural speaker model: it was checked against synthetic voices only, so it should be tested with your real voice and TV, and the strictness adjusted.
