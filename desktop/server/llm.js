@@ -108,7 +108,7 @@ export const DEFAULT_SETTINGS = {
   loonaAgent: null,
   community: { enabled: true, idleMinutes: 60, everyMinutes: 5 },
   background: { enabled: true, startAtLogin: true },
-  listen: { enabled: false, sttUrl: '', sttModel: 'whisper-1' },
+  listen: { enabled: false, sttUrl: '', sttModel: 'whisper-1', onlyWhenNamed: false },
   sync: { enabled: false, repo: 'ChasePlank/roxanne-memory', auto: true },
   tools: { enabled: false, roots: [], githubToken: '', commands: false },
 };

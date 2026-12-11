@@ -80,7 +80,7 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
     const auto = autoRigOf(file, false, cleanProfile(prof, null).defaults);
     return auto ? effectiveRig(auto, prof, { rigged: true }) : effectiveRig(rig, prof, { rigged: false });
   };
-  const listener = createListener({ store, llm });
+  const listener = createListener({ store, llm, names: () => CHARACTERS.map((c) => c.name) });
   const community = createCommunity({ store, llm, getAvailable: () => CHARACTERS.filter((c) => hasFile(c.file)).map((c) => c.name) });
   const characterList = () => CHARACTERS.filter((c) => hasFile(c.file)).map((c) => ({ name: c.name, file: c.file, nude: nudeFor(c) && hasFile(c.nude) ? c.nude : null }));
   // Score the user's message against the active built-in character, and drop a variant back to its base the moment she leaves the Lover range.

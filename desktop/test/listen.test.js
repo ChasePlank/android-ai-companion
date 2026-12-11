@@ -25,3 +25,10 @@ test('listening is off by default, and only keeps details, never audio or transc
   assert.equal((await l.hear(Buffer.from('x'), 'audio/webm')).added.length, 0); // not stored twice
   l.clear(); assert.equal(l.details(), '');
 });
+
+test('TV-style dialogue is filtered out; first-person speech passes; named-only mode', async () => {
+  const { looksLikeUser, addressed } = await import('../shared/listen.js');
+  assert.equal(looksLikeUser('He told her that they should leave before the police arrive tonight'), false);
+  assert.equal(looksLikeUser('I started a new job at the bakery and my shift is at night'), true);
+  assert.equal(addressed('hey Fredina I got a dog', ['Fredina', 'Roxanne']), true); assert.equal(addressed('I got a dog', ['Fredina']), false);
+});

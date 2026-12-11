@@ -1,11 +1,11 @@
 // "Models listen to you" (off by default). The renderer sends short utterances; each is transcribed, reduced to a few durable details about the user, and the audio and transcript are thrown away.
 import fs from 'node:fs'; import path from 'node:path';
-import { DETAILS_SYSTEM, parseDetails, worthKeeping, MAX_DETAILS } from '../shared/listen.js';
+import { DETAILS_SYSTEM, parseDetails, worthKeeping, looksLikeUser, addressed, MAX_DETAILS } from '../shared/listen.js';
 import { mergeNotes } from '../shared/memory.js';
 
-export function createListener({ store, llm, fetchImpl = fetch }) {
+export function createListener({ store, llm, fetchImpl = fetch, names = () => [] }) {
   const file = () => path.join(store.dir, 'listen', 'details.md');
-  const cfg = () => { const l = store.settings().listen ?? {}; return { enabled: l.enabled === true && !store.guest, sttUrl: String(l.sttUrl ?? '').trim(), sttModel: String(l.sttModel ?? '').trim() || 'whisper-1' }; };
+  const cfg = () => { const l = store.settings().listen ?? {}; return { enabled: l.enabled === true && !store.guest, sttUrl: String(l.sttUrl ?? '').trim(), sttModel: String(l.sttModel ?? '').trim() || 'whisper-1', onlyWhenNamed: l.onlyWhenNamed === true };  };
   const read = () => { try { return fs.readFileSync(file(), 'utf8'); } catch { return ''; } };
   const write = (t) => { fs.mkdirSync(path.dirname(file()), { recursive: true }); fs.writeFileSync(file(), t); };
 
@@ -20,7 +20,7 @@ export function createListener({ store, llm, fetchImpl = fetch }) {
   /** One utterance in, details out. Returns { heard: bool, added: [...] }. */
   async function hear(buf, mime, signal) {
     if (!cfg().enabled) return { heard: false, added: [], off: true };
-    const text = await transcribe(buf, mime, signal); if (!worthKeeping(text)) return { heard: false, added: [] };
+    const text = await transcribe(buf, mime, signal); if (!worthKeeping(text) || !looksLikeUser(text) || (cfg().onlyWhenNamed && !addressed(text, names()))) return { heard: false, added: [] };
     let raw = ''; try { raw = await llm.chatOpenAI({ settings: store.settings(), system: DETAILS_SYSTEM, history: [], user: text.slice(0, 1500), signal }); } catch (e) { if (e.name === 'AbortError') throw e; return { heard: true, added: [] }; }
     const found = parseDetails(raw); if (!found.length) return { heard: true, added: [] };
     const { text: merged, added } = mergeNotes(read(), found);
