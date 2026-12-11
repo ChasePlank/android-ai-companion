@@ -30,7 +30,7 @@ export async function setListening(enabled) {
     if (level > 0.02) { quiet = 0; if (!rec) {
       chunks = []; started = Date.now(); rec = new MediaRecorder(stream, { mimeType: 'audio/webm' });
       rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-      rec.onstop = async () => { const blob = new Blob(chunks, { type: 'audio/webm' }); rec = null; if (blob.size > 6000 && Date.now() - started > 1200) { try { if (vp) { const { pcm, rate } = await pcmOf(blob); if (!vp.prints.some((p) => isUser(p, pcm, rate, vp.threshold))) return; // matching any one recording is enough } await api('/api/listen', { method: 'POST', headers: { 'Content-Type': 'audio/webm' }, body: blob }); } catch { /* server busy */ } } };
+      rec.onstop = async () => { const blob = new Blob(chunks, { type: 'audio/webm' }); rec = null; if (blob.size > 6000 && Date.now() - started > 1200) { try { if (vp) { const { pcm, rate } = await pcmOf(blob); if (!vp.prints.some((p) => isUser(p, pcm, rate, vp.threshold))) return; /* matching any one recording is enough */ } await api('/api/listen', { method: 'POST', headers: { 'Content-Type': 'audio/webm' }, body: blob }); } catch { /* server busy */ } } };
       rec.start(); } }
     else if (rec && ++quiet > 12) stop(); // about 1.2 s of silence ends an utterance
     if (rec && Date.now() - started > 25000) stop();
