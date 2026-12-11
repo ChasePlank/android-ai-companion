@@ -50,12 +50,14 @@ app.whenReady().then(async () => {
   win = new BrowserWindow({
     width: Math.min(1200, area.width), height: Math.min(800, area.height), x: area.x + Math.max(0, Math.floor((area.width - Math.min(1200, area.width)) / 2)), y: area.y + Math.max(0, Math.floor((area.height - Math.min(800, area.height)) / 2)),
     minWidth: 640, minHeight: 480, useContentSize: false, show: !startHidden, backgroundColor: '#14121a', title: 'Alongside',
-    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false },
   });
   win.setMenuBarVisibility(false);
   // Closing the window hides it in the tray so the characters can keep talking while you are away. "Quit" in the tray menu really quits.
   win.on('close', (e) => { if (!quitting && background().enabled !== false) { e.preventDefault(); win.hide(); } });
   win.on('focus', () => appState?.community?.activity());
+  // The microphone is only for the "let the characters listen" setting, which is off by default; nothing else may ask for it.
+  win.webContents.session.setPermissionRequestHandler((wc, permission, cb) => cb(permission === 'media' && store?.settings().listen?.enabled === true));
   tray = new Tray(trayIcon()); tray.setToolTip('Alongside'); tray.on('click', showWindow);
   tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Open Alongside', click: showWindow }, { type: 'separator' }, { label: 'Quit', click: () => { quitting = true; app.quit(); } }]));
   // Start with the system (hidden) when the setting says so. Checked now and then, so changing it in Settings takes effect.

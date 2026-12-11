@@ -92,3 +92,9 @@ Names given on the phone ("Name selected node / edit alias", up to 80 characters
 
 ## Hearsay keeps both sides
 If a character is told the user was unkind (or kind) and the user then treats that character differently, nothing is cancelled. No points move, the original report stays, the character's own experience is stored beside it, and in their next chat the two tell each other how it really went. Both remember both sides.
+
+## Listening (off by default)
+Settings → Listening lets the characters hear you through the microphone while the app is running (including hidden in the tray). Each utterance is transcribed by an OpenAI-style `/audio/transcriptions` server (your model server by default, or the URL you set), reduced to at most three short facts about you, and the audio and transcript are discarded. The facts are kept in `listen/details.md`, are used by every character, and can be viewed or wiped from the same settings box. Passwords, ID/card numbers and similar are filtered out.
+
+## Staying in the background
+Closing the window hides Alongside in the tray (default on) and starts it hidden with Windows, so the community chats keep running. Quit from the tray menu to stop it. On the phone, the "listen for her name" service is sticky and survives swiping the app away; after a reboot or app update it restarts itself, or posts a tap-to-resume notification where Android refuses to start the microphone from boot.

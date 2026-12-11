@@ -1,5 +1,6 @@
 import { RoxanneViewer } from './viewer.js';
 import { ROXANNE_RIG } from '../shared/rig.js';
+import { setListening } from './listen.js';
 
 const $ = (id) => document.getElementById(id);
 const api = async (path, body) => {
@@ -267,8 +268,11 @@ sf.addEventListener('submit', async (e) => {
   status = { ...status, ...(await api('/api/settings', patch)) };
   if (`${patch.activeAgent ?? ''}|${patch.loonaAgent ?? ''}` !== activeBefore) await loadHistory().catch(() => {});
   status.persona = (await api('/api/status')).persona;
+  setListening(!!patch.listen?.enabled);
 });
-boot();
+boot().then(() => api('/api/settings')).then((s) => setListening(!!s.listen?.enabled)).catch(() => {});
+$('lisShow').onclick = async () => { const r = await api('/api/listen'); $('lisOut').textContent = r.details || 'Nothing yet.'; };
+$('lisClear').onclick = async () => { await fetch('/api/listen', { method: 'DELETE' }); $('lisOut').textContent = 'Forgotten.'; };
 // ---- character community ----
 let lastPing = 0; const ping = () => { const t = Date.now(); if (t - lastPing > 30000) { lastPing = t; api('/api/active', {}).catch(() => {}); } };
 for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchstart']) addEventListener(ev, ping, { passive: true });

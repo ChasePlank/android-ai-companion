@@ -61,6 +61,12 @@
     <div class="row"><button type="button" id="impBtn">Import all agents from server</button></div>
     <label>Or an exported agent file (.af) <input type="file" id="impFile" accept=".af,.json"></label><div class="row"><button type="button" id="impFileBtn">Import agent file</button></div><div id="impOut" role="status"></div>
     <small>Letta Cloud is not used. Point this at a Letta server you run, or import an exported agent file.</small></fieldset>
+  <fieldset><legend>Listening</legend>
+    <label><input type="checkbox" name="listen.enabled"> Let the characters listen to me through the microphone (off by default)</label>
+    <label>Speech-to-text URL (optional) <input name="listen.sttUrl" placeholder="uses your model server's /audio/transcriptions"></label>
+    <label>Transcription model <input name="listen.sttModel" placeholder="whisper-1"></label>
+    <div class="row"><button type="button" id="lisShow">Show what they've learned</button><button type="button" id="lisClear">Forget it all</button></div><pre id="lisOut" role="status"></pre>
+    <small>Only while the app is running. Audio is transcribed, then thrown away: only short facts about you are kept, and every character can use them. Needs a speech-to-text server that accepts OpenAI-style /audio/transcriptions.</small></fieldset>
   <fieldset><legend>Character community</legend>
     <label><input type="checkbox" id="comEnabled"> Let the characters talk to each other while I'm away</label>
     <label>Start after <input type="number" id="comIdle" min="1" max="1440" style="width:5em"> minutes of no activity</label>

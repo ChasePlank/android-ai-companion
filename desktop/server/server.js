@@ -26,6 +26,8 @@ import { extractNotes, stripRemember } from '../shared/memory.js';
 import { ROXANNE_RIG } from '../shared/rig.js';
 import { buildAutoRig } from '../shared/autorig.js';
 import { createCommunity } from './community.js';
+import { createListener } from './listen.js';
+import { detailsPrompt } from '../shared/listen.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.glb': 'model/gltf-binary', '.map': 'application/json' };
@@ -78,6 +80,7 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
     const auto = autoRigOf(file, false, cleanProfile(prof, null).defaults);
     return auto ? effectiveRig(auto, prof, { rigged: true }) : effectiveRig(rig, prof, { rigged: false });
   };
+  const listener = createListener({ store, llm });
   const community = createCommunity({ store, llm, getAvailable: () => CHARACTERS.filter((c) => hasFile(c.file)).map((c) => c.name) });
   const characterList = () => CHARACTERS.filter((c) => hasFile(c.file)).map((c) => ({ name: c.name, file: c.file, nude: nudeFor(c) && hasFile(c.nude) ? c.nude : null }));
   // Score the user's message against the active built-in character, and drop a variant back to its base the moment she leaves the Lover range.
@@ -127,7 +130,7 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
       state.lettaPrimed = true;
     } else {
       const persona = store.persona(); const plain = !persona; // no agent and not built-in Roxanne: the local model, as if Letta did not exist
-      const comm = letta ? '' : community.promptFor(char);
+      const comm = [community.promptFor(char), detailsPrompt(listener.details())].filter(Boolean).join('\n\n');
       const rel = scored.name ? relationshipPrompt({ name: scored.name, score: effectiveScore(settings, scored.name), dev }) : '';
       const system = buildSystemPrompt({ persona: persona ?? `You are ${char}, a personal companion. Stay in character as ${char}. Be concise and honest. Never claim abilities you do not have.`, memory: store.memory(), controlHelp: [rel, comm, controlHelp].filter(Boolean).join('\n\n'), numCtx: numCtxOf(settings), name: char, memoryRule: !plain });
       const ctxN = numCtxOf(settings), historyChars = ctxN ? Math.max(MAX_HISTORY_CHARS, Math.floor(ctxN * 3.3 * 0.3)) : MAX_HISTORY_CHARS;
@@ -179,6 +182,12 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
         if (req.method !== 'GET' && req.headers['x-companion'] !== '1') return json(res, 403, { error: 'Missing X-Companion header' });
         if (url.pathname !== '/api/community' && url.pathname !== '/api/approvals' && url.pathname !== '/api/status') community.activity(); // the user is here: pause the characters' own chats
         if (url.pathname === '/api/active' && req.method === 'POST') return json(res, 200, { ok: true });
+        if (url.pathname === '/api/listen' && req.method === 'GET') return json(res, 200, { enabled: listener.cfg().enabled, details: listener.details() });
+        if (url.pathname === '/api/listen' && req.method === 'DELETE') { listener.clear(); return json(res, 200, { ok: true }); }
+        if (url.pathname === '/api/listen' && req.method === 'POST') { // one short utterance of audio; never stored
+          const parts = []; let n = 0; for await (const d of req) { n += d.length; if (n > 4_000_000) return json(res, 413, { error: 'Audio too long' }); parts.push(d); }
+          try { return json(res, 200, await listener.hear(Buffer.concat(parts), String(req.headers['content-type'] ?? 'audio/webm'))); } catch (e) { return json(res, 502, { error: String(e.message ?? e) }); }
+        }
         if (url.pathname === '/api/community' && req.method === 'GET') return json(res, 200, { ...community.status(), log: community.log(10) });
         if (url.pathname === '/api/community' && req.method === 'POST') {
           const o = await body(req); const c = {}; if (typeof o.enabled === 'boolean') c.enabled = o.enabled; if (Number.isFinite(o.idleMinutes)) c.idleMinutes = Math.min(1440, Math.max(1, Math.floor(o.idleMinutes)));
