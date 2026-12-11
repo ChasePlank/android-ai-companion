@@ -48,7 +48,11 @@ internal object CalibrationShare {
             val enc = URLEncoder.encode(file, "UTF-8").replace("+", "%20"); val h = hash(prof.toString())
             if (p.getString("h:$enc", null) == h) continue
             val f = File(root(c), "calibration/$enc.json"); if (!pat.matches("calibration/$enc.json")) continue
-            f.parentFile?.mkdirs(); f.writeText(JSONObject(prof.toString()).put("updatedAt", System.currentTimeMillis()).toString(2))
+            f.parentFile?.mkdirs()
+            val out = JSONObject(prof.toString()).put("updatedAt", System.currentTimeMillis())
+            // Names given to nodes on the desktop live in the same file; the phone does not edit them, so keep them.
+            try { if (f.isFile) JSONObject(f.readText()).optJSONObject("labels")?.let { out.put("labels", it) } } catch (e: Exception) { }
+            f.writeText(out.toString(2))
             p.edit().putString("h:$enc", h).apply()
         }
     }

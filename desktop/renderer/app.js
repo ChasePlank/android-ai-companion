@@ -16,7 +16,8 @@ function add(kind, text, rel) { const d = document.createElement('div'); d.class
 function tagRel(el, rel) {
   if (!Number.isFinite(rel?.delta)) return; el.querySelector('.rel')?.remove();
   const d = Math.round(rel.delta * 100) / 100; const t = document.createElement('span'); t.className = `rel${d < 0 ? ' neg' : ''}`;
-  t.textContent = `${d > 0 ? '+' : ''}${d} points${Number.isFinite(rel.score) ? ` → ${Math.round(rel.score)}${rel.level ? ` (${rel.level})` : ''}` : ''}`; el.append(t);
+  const x = Number.isFinite(rel.extra) && rel.extra ? ` ${rel.extra > 0 ? '+' : ''}${rel.extra} from hearsay${rel.from?.length ? ` (${rel.from.join(', ')})` : ''}` : '';
+  t.textContent = `${d > 0 ? '+' : ''}${d} points${x}${Number.isFinite(rel.score) ? ` → ${Math.round(rel.score)}${rel.level ? ` (${rel.level})` : ''}` : ''}`; el.append(t);
 }
 function paintRel(rel, who) { const b = $('relBar'); if (!rel) { b.hidden = true; return; } b.hidden = false; b.textContent = `Developer: ${rel.name ?? who} · ${rel.level} · ${Math.round(rel.score)} points`; }
 /** Each character keeps its own conversation: switching characters shows only what was said with that character. */
@@ -273,7 +274,7 @@ let lastPing = 0; const ping = () => { const t = Date.now(); if (t - lastPing > 
 for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchstart']) addEventListener(ev, ping, { passive: true });
 async function paintCommunity(showLog) {
   const c = await api('/api/community'); $('comEnabled').checked = c.enabled; $('comIdle').value = c.idleMinutes;
-  $('comState').textContent = c.enabled ? (c.away ? (c.busy ? 'They are chatting right now.' : `You have been away ${c.minutesIdle} min; they chat now and then (${c.thisSession} of ${c.perSession} this time).`) : `Waiting until you have been away ${c.idleMinutes} min (${c.minutesIdle} so far).`) + (c.error ? ` Last problem: ${c.error}` : '') : 'Off.';
+  $('comState').textContent = c.enabled ? (c.away ? (c.busy ? 'They are chatting right now.' : `You have been away ${c.minutesIdle} min; they chat every few minutes (${c.thisSession} chats this time).`) : `Waiting until you have been away ${c.idleMinutes} min (${c.minutesIdle} so far).`) + (c.error ? ` Last problem: ${c.error}` : '') : 'Off.';
   if (showLog) { const box = $('comLog'); box.textContent = ''; for (const e of c.log) { const d = document.createElement('details'); const s = document.createElement('summary'); s.textContent = `${e.a} & ${e.b} · ${new Date(e.at).toLocaleString()} · closeness ${e.closeness}`; const p = document.createElement('div'); p.style.whiteSpace = 'pre-wrap'; p.textContent = e.lines.map((l) => `${l.who}: ${l.text}`).join('\n'); d.append(s, p); box.append(d); } if (!c.log.length) box.textContent = 'No conversations yet.'; }
 }
 $('comSave').onclick = async () => { await api('/api/community', { enabled: $('comEnabled').checked, idleMinutes: Number($('comIdle').value) || 60 }); await paintCommunity(); };
@@ -286,13 +287,14 @@ const axisI = () => Number($('nodeAxis').value), selNode = () => $('nodeList').v
 const limitOf = (n, a) => nd.profile?.limits?.[n]?.[a] ?? null;
 function nodeInfo() {
   const n = selNode(); const sl = $('nodeSlider'); sl.disabled = !n; if (!n) { $('nodeInfo').textContent = 'Select a node.'; return; }
+  $('nodeLabel').value = nd.profile.labels?.[n] ?? '';
   const a = axisI(), cur = viewer.current(n), lim = limitOf(n, a), def = nd.profile.defaults[n] ?? nd.rig.rest[n] ?? [0, 0, 0];
   sl.min = lim ? lim[0] : -180; sl.max = lim ? lim[1] : 180; sl.value = cur[a];
   $('nodeInfo').textContent = `${n}\nX ${cur[0].toFixed(0)}° · Y ${cur[1].toFixed(0)}° · Z ${cur[2].toFixed(0)}°\n${AXN[a]}: default ${def[a]}°, min ${lim ? lim[0] + '°' : 'not set'}, max ${lim ? lim[1] + '°' : 'not set'}`;
 }
 function fillNodes() {
   const terms = $('nodeFilter').value.toLowerCase().split(/\s+/).filter(Boolean), keep = selNode(); const l = $('nodeList'); l.length = 0;
-  for (const n of nd.nodes) if (terms.every((t) => n.toLowerCase().includes(t))) l.append(new Option(n + (nd.profile.defaults[n] || nd.profile.limits[n] ? '  ●' : ''), n));
+  for (const n of nd.nodes) { const lab = nd.profile.labels?.[n]; if (terms.every((t) => n.toLowerCase().includes(t) || (lab ?? '').toLowerCase().includes(t))) l.append(new Option((lab ? `${lab} — ` : '') + n + (nd.profile.defaults[n] || nd.profile.limits[n] ? '  ●' : ''), n)); }
   if (keep && [...l.options].some((o) => o.value === keep)) l.value = keep; nodeInfo();
 }
 async function nodeCall(body) {
@@ -309,6 +311,15 @@ $('nodesBtn').onclick = () => openNodes().catch((e) => add('err', e.message));
 $('nodeClose').onclick = () => { $('nodeDlg').close(); viewer.applyDefaults(); viewer.setOrientation(nd.profile?.orientation); };
 $('nodeFilter').oninput = fillNodes; $('nodeList').onchange = nodeInfo; $('nodeAxis').onchange = nodeInfo;
 $('nodeSlider').oninput = () => { const n = selNode(); if (!n) return; const c = viewer.current(n); c[axisI()] = Number($('nodeSlider').value); viewer.edit(n, c); nodeInfo(); };
+$('nLabel').onclick = () => { const n = selNode(); if (n) nodeCall({ op: 'setLabel', node: n, label: $('nodeLabel').value }); };
+$('nRescan').onclick = async () => {
+  try {
+    const r = await api('/api/rescan', { file: nd.file }); await showModel(nd.file); viewer.setRig(r.rig);
+    Object.assign(nd, { nodes: viewer.boneNames().filter((n) => r.nodes.includes(n)), profile: r.profile, rig: r.rig }); fillNodes();
+    const bits = [`${nd.nodes.length} nodes found`]; if (r.added.length) bits.push(`${r.added.length} new`); if (r.removed.length) bits.push(`${r.removed.length} gone`); if (r.unmatched.length) bits.push(`${r.unmatched.length} saved setting(s) match no node now: ${r.unmatched.slice(0, 6).join(', ')}`);
+    $('nodeInfo').textContent = `Rescanned: ${bits.join(', ')}.`;
+  } catch (e) { $('nodeInfo').textContent = e.message; }
+};
 $('nDef').onclick = () => { const n = selNode(); if (n) nodeCall({ op: 'setDefault', node: n, xyz: viewer.current(n) }); };
 $('nDefAll').onclick = () => nodeCall({ op: 'setDefaults', pose: Object.fromEntries(nd.nodes.filter((n) => viewer.edited[n]).map((n) => [n, viewer.current(n)])) });
 $('nMin').onclick = () => { const n = selNode(); if (n) nodeCall({ op: 'setLimit', node: n, axis: axisI(), min: viewer.current(n)[axisI()] }); };

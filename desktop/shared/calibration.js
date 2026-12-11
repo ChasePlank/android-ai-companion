@@ -4,7 +4,9 @@
 // node name, and only nodes both models share transfer.
 const AXES = ['x', 'y', 'z'];
 const fin = (v) => typeof v === 'number' && Number.isFinite(v);
-export const emptyProfile = () => ({ defaults: {}, limits: {}, orientation: [0, 0, 0] });
+export const emptyProfile = () => ({ defaults: {}, limits: {}, orientation: [0, 0, 0], labels: {} });
+/** A name the user gave a node they did not recognise ("Left wrist"). Plain text, one line, 40 characters. */
+export const cleanLabel = (v) => String(v ?? '').replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
 const triple = (a) => (Array.isArray(a) && a.length === 3 && a.every(fin) ? a.map(Number) : null);
 
 export function cleanProfile(p, nodes) {
@@ -15,6 +17,7 @@ export function cleanProfile(p, nodes) {
     const l = v.map((r) => (Array.isArray(r) && r.length === 2 && fin(r[0]) && fin(r[1]) && r[0] <= r[1] ? [r[0], r[1]] : null));
     if (l.some(Boolean)) out.limits[n] = l;
   }
+  for (const [n, v] of Object.entries(p?.labels ?? {})) { const l = cleanLabel(v); if (l && (!have || have.has(n))) out.labels[n] = l; }
   out.orientation = triple(p?.orientation) ?? [0, 0, 0]; return out;
 }
 
@@ -27,6 +30,7 @@ export function applyOp(profile, op, nodes) {
   switch (op.op) {
     case 'setDefault': { const n = node(); const t = triple(op.xyz); if (!t) throw new Error('Bad angles'); inLimits(n, t); p.defaults[n] = t; break; }
     case 'setDefaults': { for (const [n, v] of Object.entries(op.pose ?? {})) { if (!have.has(n)) continue; const t = triple(v); if (!t) throw new Error(`Bad angles for ${n}`); inLimits(n, t); p.defaults[n] = t; } break; }
+    case 'setLabel': { const n = node(); const l = cleanLabel(op.label); if (l) p.labels[n] = l; else delete p.labels[n]; break; }
     case 'clearDefault': delete p.defaults[node()]; break;
     case 'setLimit': {
       const n = node(), a = axis(); const l = p.limits[n] ?? [null, null, null]; const cur = l[a] ?? [-90, 90];
@@ -48,6 +52,7 @@ export function transfer(from, toNodes) {
   const have = new Set(toNodes); const out = emptyProfile(); const moved = new Set();
   for (const [n, v] of Object.entries(from.defaults ?? {})) if (have.has(n)) { out.defaults[n] = [...v]; moved.add(n); }
   for (const [n, v] of Object.entries(from.limits ?? {})) if (have.has(n)) { out.limits[n] = v.map((r) => (r ? [...r] : null)); moved.add(n); }
+  for (const [n, l] of Object.entries(from.labels ?? {})) if (have.has(n)) { out.labels[n] = l; moved.add(n); }
   out.orientation = [...(from.orientation ?? [0, 0, 0])];
   const source = new Set([...Object.keys(from.defaults ?? {}), ...Object.keys(from.limits ?? {})]);
   return { profile: out, matched: [...moved], unmatched: [...source].filter((n) => !moved.has(n)) };
@@ -59,7 +64,9 @@ export function effectiveRig(base, profile, { rigged }) {
   const rest = { ...(rigged ? base.rest : {}), ...p.defaults };
   const limits = { ...(rigged ? base.limits : {}) };
   for (const [n, l] of Object.entries(p.limits)) { const prev = limits[n]; limits[n] = l.map((r, i) => r ?? prev?.[i] ?? [-90, 90]); }
-  return { ...base, rest, limits, aliases: rigged ? base.aliases : {}, semantic: rigged ? base.semantic : {}, gestures: rigged ? base.gestures : {} };
+  const aliases = { ...(rigged ? base.aliases : {}) };
+  for (const [n, l] of Object.entries(p.labels)) { const k = l.toLowerCase().replace(/[^a-z0-9]/g, ''); if (k && limits[n] && !aliases[k]) aliases[k] = n; } // the agent can address a node by the name you gave it
+  return { ...base, rest, limits, aliases, semantic: rigged ? base.semantic : {}, gestures: rigged ? base.gestures : {} };
 }
 
 /** Reads the phone's saved node calibration (SharedPreferences model_node_calibration_v1: profileKey -> JSON). Keys look like

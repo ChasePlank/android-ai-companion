@@ -75,3 +75,21 @@ test('relationshipPrompt scales warmth with the level', () => {
   assert.match(relationshipPrompt({ name: 'X', score: 650, dev: false }), /Best Friend/);
   assert.match(relationshipPrompt({ name: 'X', score: 950, dev: true }), /Sweetheart/);
 });
+
+test('server: confirmed hearsay changes the listener\'s score, shown only in developer mode', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hs-')); const models = path.join(dir, 'm'); fs.mkdirSync(models);
+  for (const c of CHARACTERS.filter((x) => ['Fredina', 'Chiku'].includes(x.name))) fs.writeFileSync(path.join(models, c.file), glb()); // only these two exist, so they are the pair
+  const store = new Store({ dataDir: path.join(dir, 'd'), assetsDir: dir, env: {} });
+  const { server, port, state } = await startServer({ store, distDir: dir, modelsDir: models, port: 0, llm: { chatOpenAI: async (a) => (a.system.startsWith('You write one general') ? 'g' : 'Fredina: The user was rude.\nChiku: Ugh.') } });
+  const H = { 'X-Companion': '1', 'Content-Type': 'application/json' }; const post = (u, o) => fetch(`http://127.0.0.1:${port}${u}`, { method: 'POST', headers: H, body: JSON.stringify(o) });
+  const use = (n) => post('/api/settings', { activeModel: CHARACTERS.find((c) => c.name === n).file });
+  try {
+    await post('/api/dev', { password: 'Roxanne' }); await use('Fredina'); await (await post('/api/chat', { message: 'you are stupid' })).json();
+    const com = state.community; com.stopForTest?.(); // the real timer is not running in tests; drive one chat by hand
+    await store.saveSettings({ community: { idleMinutes: 1 } }, { internal: true });
+    const real = Date.now; Date.now = () => real() + 2 * 3600 * 1000; try { assert.ok(await com.tick()); } finally { Date.now = real; }
+    await use('Chiku'); const r = await (await post('/api/chat', { message: 'you are stupid' })).json();
+    assert.equal(r.rel.extra, -5); assert.deepEqual(r.rel.from, ['Fredina']); assert.ok(r.rel.score < 100 - 10);
+    const h = await (await fetch(`http://127.0.0.1:${port}/api/history`)).json(); assert.equal(h.messages.find((m) => m.rel)?.rel.extra, -5);
+  } finally { server.close(); }
+});

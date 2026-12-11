@@ -62,3 +62,12 @@ test('calibration API: edit, copy, import, and full reset wipes it', async () =>
     assert.deepEqual((await (await fetch(base + '/api/calibration?file=loona.glb')).json()).profile.defaults, {});
   } finally { server.close(); }
 });
+
+test('node names: saved, cleaned, searchable by the agent, copied between models, dropped for nodes that no longer exist', () => {
+  const nodes = ['Bone_A', 'Bone_B']; let p = applyOp(emptyProfile(), { op: 'setLabel', node: 'Bone_A', label: '  Left   <b>wrist</b>\n' }, nodes);
+  assert.equal(p.labels.Bone_A, 'Left b wrist /b'); assert.throws(() => applyOp(p, { op: 'setLabel', node: 'Nope', label: 'x' }, nodes), /Unknown node/);
+  p = applyOp(p, { op: 'setLabel', node: 'Bone_A', label: 'Left wrist' }, nodes); assert.equal(p.labels.Bone_A, 'Left wrist');
+  const rig = effectiveRig({ ...ROXANNE_RIG, rest: {}, limits: { Bone_A: [[-9, 9], [-9, 9], [-9, 9]] }, aliases: {} }, p, { rigged: true }); assert.equal(rig.aliases.leftwrist, 'Bone_A');
+  assert.deepEqual(cleanProfile(p, ['Bone_B']).labels, {}); assert.equal(transfer(p, ['Bone_A']).profile.labels.Bone_A, 'Left wrist');
+  assert.equal(applyOp(p, { op: 'setLabel', node: 'Bone_A', label: '' }, nodes).labels.Bone_A, undefined);
+});

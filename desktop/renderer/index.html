@@ -20,6 +20,8 @@
   <input id="nodeFilter" placeholder="Filter nodes by name" autocomplete="off"><select id="nodeList" size="8"></select>
   <label>Axis <select id="nodeAxis"><option value="0">Local X</option><option value="1">Local Y</option><option value="2">Local Z</option></select></label>
   <input type="range" id="nodeSlider" min="-180" max="180" step="1" disabled><div id="nodeInfo" role="status"></div>
+  <div class="row"><input id="nodeLabel" placeholder="Name this node (e.g. Left wrist)" maxlength="40" autocomplete="off"><button type="button" id="nLabel">Save name</button></div>
+  <div class="row"><button type="button" id="nRescan" title="Re-read the model file and rebuild this list">Rescan nodes</button></div>
   <div class="row"><button type="button" id="nDef">Set node default</button><button type="button" id="nDefAll">Set all defaults</button></div>
   <div class="row"><button type="button" id="nMin">Set min</button><button type="button" id="nMax">Set max</button><button type="button" id="nClr">Clear axis limits</button></div>
   <div class="row"><button type="button" id="nRst">Reset node</button><button type="button" id="nRstAll">Reset all to defaults</button><button type="button" id="nAuth">Authored pose</button></div>
@@ -62,8 +64,10 @@
   <fieldset><legend>Character community</legend>
     <label><input type="checkbox" id="comEnabled"> Let the characters talk to each other while I'm away</label>
     <label>Start after <input type="number" id="comIdle" min="1" max="1440" style="width:5em"> minutes of no activity</label>
+    <label><input type="checkbox" name="background.enabled"> Keep running in the system tray when I close the window</label>
+    <label><input type="checkbox" name="background.startAtLogin"> Start with Windows (hidden in the tray)</label>
     <div id="comState" role="status"></div><div class="row"><button type="button" id="comSave">Save</button><button type="button" id="comShow">Show recent chats</button></div><div id="comLog"></div>
-    <small>They chat in pairs about themselves and, in general terms, about you. Characters who know each other (for example Fredina, Chiku, Bonfie, Marie and Fexa) share more and listen more; strangers share little. It pauses as soon as you are back and only runs while this app is open.</small></fieldset>
+    <small>They chat in pairs about themselves and, in general terms, about you. Characters who know each other (for example Fredina, Chiku, Bonfie, Marie and Fexa) share more and listen more; strangers share little. It pauses as soon as you are back. Closing the window only hides it in the tray; use Quit in the tray menu to stop it completely. Your local model server (for example Ollama) must also be running.</small></fieldset>
   <fieldset><legend>Agent tools (local model only)</legend>
     <label><input type="checkbox" name="tools.enabled"> Let the agent use tools</label>
     <label>Folders it may read (one absolute path per line) <textarea id="roots" rows="3" placeholder="C:\Users\you\code"></textarea></label>

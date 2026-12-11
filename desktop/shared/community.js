@@ -29,7 +29,7 @@ export function closeness(familiarity, a, b) {
   const base = baseCloseness(a, b); const learned = Number(familiarity?.[pairKey(a, b)] ?? 0);
   return base >= 0.7 ? Math.min(1, base + learned * 0.2) : Math.min(LEARNED_CAP, base + learned);
 }
-export const sharing = (c) => (c >= 0.7 ? 'high' : c >= 0.3 ? 'some' : 'none');
+export const sharing = (c) => (c >= 0.7 ? 'high' : c >= 0.3 ? 'some' : 'little');
 export const weightWord = (c) => (c >= 0.7 ? 'your close friend' : c >= 0.3 ? 'your friend' : 'someone you barely know');
 
 /** Picks two characters to talk, favouring those who know each other (squared) but never excluding strangers. */
@@ -40,20 +40,22 @@ export function pickPair(names, familiarity, last, rnd = Math.random) {
   return pairs.at(-1) ?? null;
 }
 
-const rule = (a, b, c) => ({
-  high: `${a} knows ${b} well and may tell ${b}, in general terms only and never in detail, what the user and ${a} have been talking about lately and roughly how ${a} feels about the user. No exact words, names, places or private specifics.`,
-  some: `${a} knows ${b} a little and may mention, in one vague phrase, that ${a} has been talking with the user (topic level only). Nothing personal.`,
-  none: `${a} hardly knows ${b}, so ${a} does not talk about the user at all; they talk about themselves and get to know each other.`,
+const treated = (n, sent) => (sent === 'mean' ? ` Lately the user has been unkind to ${n}.` : sent === 'kind' ? ` Lately the user has been kind to ${n}.` : '');
+// Everyone may mention the user; how much they say depends on how well they know each other.
+const rule = (a, b, c, sent) => ({
+  high: `${a} knows ${b} well and tells ${b} fairly openly what the user and ${a} have been talking about lately, how ${a} feels about the user and how the user has treated ${a}. Keep exact words, names and addresses private.${treated(a, sent)}`,
+  some: `${a} knows ${b} a little and shares the general topics ${a} and the user talk about and a hint of how things are going, without much detail.${treated(a, sent)}`,
+  little: `${a} hardly knows ${b}, so ${a} only mentions the user in passing, in one vague phrase (for example the general mood), with no details.`,
 }[sharing(c)]);
 
-export function conversationPrompt({ a, b, c, digestA, digestB, personaA, personaB }) {
+export function conversationPrompt({ a, b, c, digestA, digestB, personaA, personaB, sentA = null, sentB = null }) {
   const info = (n) => `${n} (${ROSTER[n]?.story ?? 'unknown'}): ${ROSTER[n]?.about ?? 'a companion character'}.`;
   const know = c >= 0.7 ? `${a} and ${b} know each other very well from their own story` : c >= 0.3 ? `${a} and ${b} have gotten to know each other a bit` : `${a} and ${b} barely know each other`;
   return [
     `You write a short private chat between two characters of a companion app while the user is away. Both are companions of the same user. ${know}.`,
     info(a), personaA ? `More about ${a}: ${personaA.replace(/\s+/g, ' ').slice(0, 700)}` : '', info(b), personaB ? `More about ${b}: ${personaB.replace(/\s+/g, ' ').slice(0, 700)}` : '',
-    rule(a, b, c), rule(b, a, c),
-    sharing(c) !== 'none' && digestA ? `What ${a} may draw on about the user (general): ${digestA}` : '', sharing(c) !== 'none' && digestB ? `What ${b} may draw on about the user (general): ${digestB}` : '',
+    rule(a, b, c, sentA), rule(b, a, c, sentB),
+    digestA ? `What ${a} knows about the user (general): ${digestA}` : '', digestB ? `What ${b} knows about the user (general): ${digestB}` : '',
     `Write exactly 4 lines, alternating, starting with ${a}, each in the form "Name: what they say". One or two sentences per line, in each character's own voice. They may react to and influence each other's opinions. No narration, no tags, no emojis.`,
   ].filter(Boolean).join('\n');
 }

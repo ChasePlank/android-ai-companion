@@ -155,7 +155,13 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
     const withoutMemory = stripRemember(raw) || raw.trim();
     const { text, actions, warnings } = parseControl(withoutMemory, rigFor(activeModel()?.file));
     const shown = text || withoutMemory.replace(/\[[A-Z]+[^\]]*\]/g, '').trim() || '…';
-    const relNow = scored.name ? relInfo(scored.name, scored.delta, scored.kind) : null; const relMeta = dev && relNow ? { delta: relNow.delta, score: relNow.score, level: relNow.level } : null;
+    // Hearsay the user has just confirmed (they were unkind to someone who told this character) moves the score a little more.
+    let hearsay = null;
+    if (scored.name) {
+      hearsay = community.confirm(scored.name, scored.kind); community.noteTreatment(scored.name, scored.kind);
+      if (hearsay) { const st0 = store.settings().relationship?.[scored.name] ?? emptyState(); store.saveSettings({ relationship: { [scored.name]: { ...st0, score: Math.min(1099, Math.max(0, Math.round((st0.score + hearsay.delta) * 100) / 100)) } } }, { internal: true }); }
+    }
+    const relNow = scored.name ? { ...relInfo(scored.name, scored.delta, scored.kind), ...(hearsay ? { extra: hearsay.delta, from: hearsay.from } : {}) } : null; const relMeta = dev && relNow ? { delta: relNow.delta, score: relNow.score, level: relNow.level, ...(hearsay ? { extra: hearsay.delta, from: hearsay.from } : {}) } : null;
     hist.push({ role: 'user', content: user }, { role: 'assistant', content: shown });
     try { store.appendHistory('user', user, { rel: relMeta }); store.appendHistory('assistant', shown); } catch { /* history is best effort */ }
     state.lastChat = Date.now();
@@ -240,6 +246,14 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
             } else store.saveCalibration(file, applyOp(cleanProfile(store.calibration(file), nodes), o, nodes));
           } catch (e) { return json(res, 400, { error: e.message }); }
           return json(res, 200, { file, profile: cleanProfile(store.calibration(file), nodes), rig: rigFor(file), transfer: info });
+        }
+        if (url.pathname === '/api/rescan' && req.method === 'POST') {
+          // Re-reads the model file from disk (it may have been edited or replaced) and rebuilds the node list and the body rig.
+          const o = await body(req); const file = path.basename(String(o.file ?? '')); if (!nudeAllowedFile(file)) return json(res, 404, { error: 'Not found' });
+          const before = new Set(nodesOf(file) ?? []); glbCache.clear(); modelCache.clear();
+          const nodes = nodesOf(file); if (!nodes) return json(res, 404, { error: 'Model not found' }); const now = new Set(nodes);
+          const raw = store.calibration(file) ?? {}; const saved = new Set([...Object.keys(raw.defaults ?? {}), ...Object.keys(raw.limits ?? {}), ...Object.keys(raw.labels ?? {})]);
+          return json(res, 200, { file, nodes, profile: cleanProfile(raw, nodes), rig: rigFor(file), added: nodes.filter((n) => !before.has(n)), removed: [...before].filter((n) => !now.has(n)), unmatched: [...saved].filter((n) => !now.has(n)) });
         }
         if (url.pathname === '/api/calibration/export' && req.method === 'GET') return json(res, 200, { format: 'alongside-calibration-v1', profiles: store.allCalibration() });
         if (url.pathname === '/api/calibration/import' && req.method === 'POST') {
