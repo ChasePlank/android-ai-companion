@@ -70,7 +70,7 @@ test('tools: reads inside roots, blocks escape, symlinks and secrets', async () 
   assert.match(await t.run('nonexistent_tool', {}), /not available/);
 });
 test('tools: nothing is exposed until enabled and a folder is allowed', () => {
-  const { store } = setup(); store.saveSettings({ web: { enabled: false } }); const t = createTools({ store, approvals: new ApprovalQueue() });
+  const { store } = setup(); store.saveSettings({ web: { enabled: false }, art: { enabled: false } }); const t = createTools({ store, approvals: new ApprovalQueue() });
   const names = () => t.definitions().map((d) => d.function.name);
   assert.ok(names().includes('read_file') && names().includes('run_command') && names().includes('github_commit_file'));
   store.saveSettings({ tools: { commands: false, githubToken: '' } });

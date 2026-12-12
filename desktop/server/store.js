@@ -71,8 +71,8 @@ export class Store {
     return s;
   }
   saveSettings(patch, { internal = false } = {}) {
-    const allowed = [...(internal ? ['dev', 'relationship', 'devOverride', 'community'] : []), 'provider', 'openai', 'letta', 'memoryToken', 'speech', 'activeAgent', 'loonaAgent', 'tools', 'sync', 'voice', 'activeModel', 'meshHidden', 'background', 'listen', 'web'];
-    const ownerOnly = ['letta', 'memoryToken', 'web', 'activeAgent', 'loonaAgent', 'tools', 'sync'];
+    const allowed = [...(internal ? ['dev', 'relationship', 'devOverride', 'community'] : []), 'provider', 'openai', 'letta', 'memoryToken', 'speech', 'activeAgent', 'loonaAgent', 'tools', 'sync', 'voice', 'activeModel', 'meshHidden', 'background', 'listen', 'web', 'art'];
+    const ownerOnly = ['letta', 'memoryToken', 'web', 'art', 'activeAgent', 'loonaAgent', 'tools', 'sync'];
     const clean = Object.fromEntries(Object.entries(patch ?? {}).filter(([k]) => allowed.includes(k) && !(this.guest && ownerOnly.includes(k))));
     if (this.guest && clean.provider === 'letta') delete clean.provider;
     if (clean.provider && !['openai', 'letta'].includes(clean.provider)) throw new Error('Unknown provider');

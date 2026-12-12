@@ -79,6 +79,18 @@
     <label><input type="checkbox" name="background.startAtLogin"> Start with Windows (hidden in the tray)</label>
     <div id="comState" role="status"></div><div class="row"><button type="button" id="comSave">Save</button><button type="button" id="comShow">Show recent chats</button></div><div id="comLog"></div>
     <small>They chat in pairs about themselves and, in general terms, about you. Characters who know each other (for example Fredina, Chiku, Bonfie, Marie and Fexa) share more and listen more; strangers share little. It pauses as soon as you are back. Closing the window only hides it in the tray; use Quit in the tray menu to stop it completely. Your local model server (for example Ollama) must also be running.</small></fieldset>
+  <fieldset><legend>Art</legend>
+    <label><input type="checkbox" name="art.enabled"> Let the characters draw pictures (ask them, e.g. "draw me ...")</label>
+    <label>Generator <select name="art.provider"><option value="pollinations">Free online (no setup, FLUX; the prompt is sent to image.pollinations.ai)</option><option value="a1111">My Stable Diffusion WebUI / Forge (private, best quality)</option><option value="openai">OpenAI-compatible image server</option></select></label>
+    <label>Server address <input name="art.url" placeholder="http://127.0.0.1:7860 (WebUI) or https://.../v1"></label>
+    <label>Model / checkpoint (optional) <input name="art.model"></label><label>API key (OpenAI-compatible only) <input name="art.apiKey" type="password" autocomplete="off"></label>
+    <label>Size <input type="number" name="art.width" min="256" max="2048" step="64" style="width:6em"> × <input type="number" name="art.height" min="256" max="2048" step="64" style="width:6em"></label>
+    <label>Steps <input type="number" name="art.steps" min="8" max="60" style="width:5em"> Guidance <input type="number" name="art.cfg" min="1" max="15" step="0.5" style="width:5em"></label>
+    <label><input type="checkbox" name="art.director"> Art director: rewrite my idea into a detailed prompt first (recommended)</label>
+    <label><input type="checkbox" name="art.hires"> Second detail pass (Stable Diffusion WebUI only; slower, sharper)</label>
+    <label>Always avoid <input name="art.negative"></label>
+    <div class="row"><input id="artTry" placeholder="Try an idea…" style="flex:1"><button type="button" id="artGo">Draw</button></div><div id="artOut" role="status"></div><div id="artGallery"></div>
+    <small>For the best pictures run your own Stable Diffusion XL / Flux checkpoint in the WebUI and choose it here; the free online option needs no setup.</small></fieldset>
   <fieldset><legend>Web research</legend>
     <label><input type="checkbox" name="web.enabled"> Let the characters search the web and read pages (local model)</label>
     <label>Search engine <select name="web.engine"><option value="duckduckgo">DuckDuckGo (no setup)</option><option value="google">Google Programmable Search</option><option value="searxng">My SearXNG server</option></select></label>

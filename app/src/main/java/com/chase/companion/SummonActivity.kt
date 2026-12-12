@@ -101,7 +101,7 @@ class SummonActivity : Activity() {
         input.setText(""); append("You", t); busy = true; val mark = log.length(); append("Roxy", "…")
         worker.execute {
             val r = try { AgentBrain.reply(this, t, approver) { tool -> main.post { log.append("\n[using $tool]") } } } catch (e: Exception) { "I couldn't reach my model: ${e.message}" }
-            main.post { busy = false; log.text = log.text.toString().take(mark); append("Roxy", r); speak(r); AgentSync.syncNow(this) }
+            main.post { busy = false; log.text = log.text.toString().take(mark); append("Roxy", ArtTools.strip(r)); ArtTools.show(this, r); speak(ArtTools.strip(r)); AgentSync.syncNow(this) }
         }
     }
 

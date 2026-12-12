@@ -96,6 +96,15 @@ class AgentSettingsActivity : Activity() {
         note("Letta Cloud is not used. Imported agents get the same folder layout as on the desktop and sync with it.")
         importOut = impOut
 
+        h("Art")
+        val ap = AgentBrain.prefs(this)
+        p.addView(Switch(this).apply { text = "Let Roxy draw pictures"; isChecked = ap.getBoolean("art_enabled", true); setOnCheckedChangeListener { _, on -> ap.edit().putBoolean("art_enabled", on).apply() } })
+        field("Generator: pollinations (free, no setup), a1111 (your Stable Diffusion WebUI) or openai", ap.getString("art_provider", "pollinations") ?: "pollinations") { v -> ap.edit().putString("art_provider", if (v in listOf("a1111", "openai")) v else "pollinations").apply() }
+        field("Generator address (a1111: http://192.168.1.5:7860, openai: https://.../v1)", ap.getString("art_url", "") ?: "") { v -> ap.edit().putString("art_url", v).apply() }
+        field("Model / checkpoint (optional)", ap.getString("art_model", "") ?: "") { v -> ap.edit().putString("art_model", v).apply() }
+        field("API key (openai-style only)", ap.getString("art_key", "") ?: "", true) { v -> ap.edit().putString("art_key", v).apply() }
+        note("Pictures are saved to Pictures/Alongside. The free option sends the prompt to image.pollinations.ai; your own Stable Diffusion keeps everything private and gives the best quality.")
+
         h("Sync with desktop")
         p.addView(Switch(this).apply { text = "Keep memory and chat history in sync"; isChecked = AgentSync.enabled(this@AgentSettingsActivity)
             setOnCheckedChangeListener { _, on -> AgentSync.prefs(this@AgentSettingsActivity).edit().putBoolean("enabled", on).apply() } })

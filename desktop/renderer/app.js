@@ -12,7 +12,8 @@ const api = async (path, body) => {
 
 let viewer, status, busy = false;
 const log = $('log');
-function add(kind, text, rel) { const d = document.createElement('div'); d.className = `msg ${kind}`; d.textContent = text; log.append(d); if (rel) tagRel(d, rel); log.scrollTop = log.scrollHeight; return d; }
+const IMG = /\n?\[image:(\d{10,}-[a-z0-9-]{1,40}\.(?:png|jpg|webp))\]/g;
+function add(kind, text, rel) { const d = document.createElement('div'); d.className = `msg ${kind}`; const pics = [...String(text).matchAll(IMG)].map((m) => m[1]); d.textContent = String(text).replace(IMG, ''); for (const f of pics) { const a = document.createElement('a'); a.href = `/api/art/${f}`; a.target = '_blank'; a.rel = 'noopener'; const i = document.createElement('img'); i.src = `/api/art/${f}`; i.alt = 'Generated picture'; i.className = 'art'; i.loading = 'lazy'; a.append(i); d.append(a); } log.append(d); if (rel) tagRel(d, rel); log.scrollTop = log.scrollHeight; return d; }
 /** Developer mode only: shows how many points a message added or took. */
 function tagRel(el, rel) {
   if (!Number.isFinite(rel?.delta)) return; el.querySelector('.rel')?.remove();
@@ -183,7 +184,7 @@ $('llmRefresh').onclick = () => refreshLlm();
 $('llmSel').onchange = async () => { await api('/api/settings', { openai: { model: $('llmSel').value } }); $('llmOut').textContent = `Default model set to ${$('llmSel').value}.`; };
 $('settingsBtn').onclick = async () => {
   const s = await api('/api/settings'); await refreshLlm(s.openai?.model);
-  await refreshAgents(s.activeAgent, s.loonaAgent); activeBefore = `${s.activeAgent ?? ''}|${s.loonaAgent ?? ''}`; await refreshModels(); await refreshAuth(); await paintDev(); await paintCommunity().catch(() => {});
+  await refreshAgents(s.activeAgent, s.loonaAgent); activeBefore = `${s.activeAgent ?? ''}|${s.loonaAgent ?? ''}`; await refreshModels(); await refreshAuth(); await paintDev(); await paintCommunity().catch(() => {}); paintArt().catch(() => {});
   $('roots').value = (s.tools.roots ?? []).join('\n');
   for (const el of sf.elements) if (el.name) { const v = get(s, el.name); if (el.type === 'checkbox') el.checked = !!v; else el.value = v ?? ''; }
   dlg.showModal();
@@ -273,6 +274,8 @@ sf.addEventListener('submit', async (e) => {
 boot().then(() => api('/api/settings')).then((s) => setListening(!!s.listen?.enabled)).catch(() => {});
 $('vpEnroll').onclick = async () => { $('vpEnroll').disabled = true; try { const e = await enrollVoice(20, (t) => { $('vpOut').textContent = `Keep talking normally… ${t}s`; }); const n = (await refreshVoice())?.count ?? 0; $('vpOut').textContent = e || `Saved (${n} recording${n === 1 ? '' : 's'}). Add more for a wider range of your voice.`; } catch (e) { $('vpOut').textContent = `Could not use the microphone: ${e.message}`; } finally { $('vpEnroll').disabled = false; } };
 $('vpClear').onclick = async () => { await fetch('/api/voiceprint', { method: 'DELETE' }); await refreshVoice(); $('vpOut').textContent = 'Voiceprint removed.'; };
+const paintArt = async () => { const r = await api('/api/art').catch(() => ({ files: [] })); $('artGallery').replaceChildren(...(r.files ?? []).slice(0, 8).map((f) => { const a = document.createElement('a'); a.href = `/api/art/${f}`; a.target = '_blank'; const i = document.createElement('img'); i.src = `/api/art/${f}`; i.alt = ''; a.append(i); return a; })); };
+$('artGo').onclick = async () => { const p = $('artTry').value.trim(); if (!p) return; $('artGo').disabled = true; $('artOut').textContent = 'Drawing… this can take a minute.'; try { const r = await api('/api/art', { prompt: p }); $('artOut').textContent = r.error ? `Failed: ${r.error}` : `Done. Prompt used: ${r.prompt}`; await paintArt(); } catch (e) { $('artOut').textContent = `Failed: ${e.message}`; } finally { $('artGo').disabled = false; } };
 $('lisShow').onclick = async () => { const r = await api('/api/listen'); $('lisOut').textContent = r.details || 'Nothing yet.'; };
 $('lisClear').onclick = async () => { await fetch('/api/listen', { method: 'DELETE' }); $('lisOut').textContent = 'Forgotten.'; };
 // ---- character community ----

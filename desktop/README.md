@@ -107,3 +107,6 @@ Characters running on the local model get `web_search` and `web_read` (Settings 
 
 ## Several voice recordings
 Settings → Listening → "Add a recording of my voice (20 s)" can be pressed several times (up to 12 are kept), e.g. normal, quiet, tired, far from the mic. A voice only has to match one of them. The Strict/Loose slider sets how close that match must be.
+
+## Art
+Characters can draw: ask them ("draw me a fox at dawn"), or use Settings → Art → Draw. An art-director step first rewrites a short idea into a detailed prompt (subject, composition, lighting, palette, style) and a tailored negative prompt, which matters more for quality than anything else. Generators: the free online one (no setup, FLUX; the prompt is sent to image.pollinations.ai), your own Stable Diffusion WebUI / Forge (private, supports a second hires detail pass, any checkpoint such as SDXL or Flux), or any OpenAI-compatible `/images/generations` server. Pictures are saved under the data folder (`art/`, newest 200 kept) and shown in the chat. The phone has the same tool and generators (Agent settings → Art); pictures are shown after the reply and saved to Pictures/Alongside.

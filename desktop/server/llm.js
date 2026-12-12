@@ -108,6 +108,7 @@ export const DEFAULT_SETTINGS = {
   loonaAgent: null,
   community: { enabled: true, idleMinutes: 60, everyMinutes: 5 },
   background: { enabled: true, startAtLogin: true },
+  art: { enabled: true, provider: 'pollinations', url: '', model: '', apiKey: '', width: 1024, height: 1024, steps: 30, cfg: 6, sampler: 'DPM++ 2M Karras', hires: true, director: true, negative: 'lowres, blurry, jpeg artifacts, watermark, signature, text, logo, cropped, out of frame, deformed, disfigured, bad anatomy, extra fingers, extra limbs, mutated hands, poorly drawn face, duplicate, ugly' },
   web: { enabled: true, engine: 'duckduckgo', googleKey: '', googleCx: '', searxUrl: '' },
   listen: { enabled: false, sttUrl: '', sttModel: 'whisper-1', onlyWhenNamed: false, onlyMyVoice: true, voiceThreshold: 1, voiceprint: null, voiceprints: [] },
   sync: { enabled: false, repo: 'ChasePlank/roxanne-memory', auto: true },

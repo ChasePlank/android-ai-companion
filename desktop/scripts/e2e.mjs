@@ -11,7 +11,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const chrome = process.env.CHROME_PATH || ['/usr/bin/google-chrome', 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find((p) => fs.existsSync(p));
 const shots = process.env.SHOTS_DIR;
 const store = new Store({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'rx-')), assetsDir: path.join(root, 'assets/letta'), env: {} });
-store.saveSettings({ web: { enabled: false } }); // the fake model below is not told about web tools
+store.saveSettings({ web: { enabled: false }, art: { enabled: false } }); // the fake model below is not told about web tools
 let reply = 'Hello! [GESTURE: wave] [REMEMBER: e2e test note]';
 const { server, port } = await startServer({ store, distDir: path.join(root, 'dist'), modelsDir: path.resolve(root, '..'), llm: { chatOpenAI: async () => reply, completeOpenAI: async ({ messages }) => (messages.at(-1).role === 'tool' ? { content: `Done: ${messages.at(-1).content}` } : { content: null, tool_calls: [{ id: 'c1', function: { name: 'write_file', arguments: JSON.stringify({ path: 'hello.txt', content: 'from the agent' }) } }] }) } });
 const browser = await chromium.launch({ executablePath: chrome, args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });

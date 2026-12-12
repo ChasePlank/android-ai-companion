@@ -14,7 +14,7 @@ async function mk(llm) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pc-')); const models = path.join(dir, 'm'); fs.mkdirSync(models); const assets = path.join(dir, 'a'); fs.mkdirSync(assets);
   fs.writeFileSync(path.join(assets, 'persona.md'), 'I am Roxanne, proud wolf.'); fs.writeFileSync(path.join(assets, 'memory.md'), 'Chase likes FNAF.\n');
   for (const c of CHARACTERS) fs.writeFileSync(path.join(models, c.file), glb());
-  const store = new Store({ dataDir: path.join(dir, 'd'), assetsDir: assets, env: {} }); store.saveSettings({ web: { enabled: false } }); // these tests are about prompts, not web tools
+  const store = new Store({ dataDir: path.join(dir, 'd'), assetsDir: assets, env: {} }); store.saveSettings({ web: { enabled: false }, art: { enabled: false } }); // these tests are about prompts, not web tools
   const { server, port } = await startServer({ store, distDir: dir, modelsDir: models, port: 0, llm });
   const base = `http://127.0.0.1:${port}`, H = { 'X-Companion': '1', 'Content-Type': 'application/json' };
   const post = (u, o) => fetch(base + u, { method: 'POST', headers: H, body: JSON.stringify(o) });
@@ -79,7 +79,7 @@ test('relationshipPrompt scales warmth with the level', () => {
 test('server: confirmed hearsay changes the listener\'s score, shown only in developer mode', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hs-')); const models = path.join(dir, 'm'); fs.mkdirSync(models);
   for (const c of CHARACTERS.filter((x) => ['Fredina', 'Chiku'].includes(x.name))) fs.writeFileSync(path.join(models, c.file), glb()); // only these two exist, so they are the pair
-  const store = new Store({ dataDir: path.join(dir, 'd'), assetsDir: dir, env: {} }); store.saveSettings({ web: { enabled: false } });
+  const store = new Store({ dataDir: path.join(dir, 'd'), assetsDir: dir, env: {} }); store.saveSettings({ web: { enabled: false }, art: { enabled: false } });
   const { server, port, state } = await startServer({ store, distDir: dir, modelsDir: models, port: 0, llm: { chatOpenAI: async (a) => (a.system.startsWith('You write one general') ? 'g' : 'Fredina: The user was rude.\nChiku: Ugh.') } });
   const H = { 'X-Companion': '1', 'Content-Type': 'application/json' }; const post = (u, o) => fetch(`http://127.0.0.1:${port}${u}`, { method: 'POST', headers: H, body: JSON.stringify(o) });
   const use = (n) => post('/api/settings', { activeModel: CHARACTERS.find((c) => c.name === n).file });
