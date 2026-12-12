@@ -96,6 +96,28 @@ class AgentSettingsActivity : Activity() {
         note("Letta Cloud is not used. Imported agents get the same folder layout as on the desktop and sync with it.")
         importOut = impOut
 
+        h("Listen to me (voice recognition)")
+        val lp = AgentBrain.prefs(this)
+        val lisOut = TextView(this)
+        fun startListen() { if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) { requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 902); android.widget.Toast.makeText(this, "After allowing the microphone, turn this on again.", android.widget.Toast.LENGTH_LONG).show(); lp.edit().putBoolean("listen_enabled", false).apply(); return }
+            stopService(Intent(this, HandsFreeService::class.java)); getSharedPreferences("hands_free_options", MODE_PRIVATE).edit().putBoolean("listening_enabled", false).apply() // one microphone user at a time
+            try { startForegroundService(Intent(this, ListenService::class.java)) } catch (e: RuntimeException) { lp.edit().putBoolean("listen_enabled", false).apply(); lisOut.text = "Could not start: ${e.message}" } }
+        p.addView(Switch(this).apply { text = "Let Roxy listen to me and learn about me (off by default)"; isChecked = lp.getBoolean("listen_enabled", false)
+            setOnCheckedChangeListener { _, on -> lp.edit().putBoolean("listen_enabled", on).apply(); if (on) startListen() else stopService(Intent(this@AgentSettingsActivity, ListenService::class.java)) } })
+        p.addView(Switch(this).apply { text = "When I talk with someone else, read both sides for context (other voices are never saved, only facts about me)"; isChecked = lp.getBoolean("listen_both", true); setOnCheckedChangeListener { _, on -> lp.edit().putBoolean("listen_both", on).apply() } })
+        field("Speech-to-text address (blank = your model server's /audio/transcriptions)", lp.getString("listen_stt", "") ?: "") { v -> lp.edit().putString("listen_stt", v).apply() }
+        field("Transcription model (blank = whisper-1)", lp.getString("listen_stt_model", "") ?: "") { v -> lp.edit().putString("listen_stt_model", v).apply() }
+        p.addView(TextView(this).apply { text = "Voice match:  Strict ◄──► Loose" })
+        p.addView(android.widget.SeekBar(this).apply { max = 21; progress = ((lp.getFloat("listen_thr", 1f) - 0.4f) * 10).toInt().coerceIn(0, 21)
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener { override fun onProgressChanged(b: android.widget.SeekBar?, v: Int, u: Boolean) { lp.edit().putFloat("listen_thr", 0.4f + v / 10f).apply() }; override fun onStartTrackingTouch(b: android.widget.SeekBar?) {}; override fun onStopTrackingTouch(b: android.widget.SeekBar?) {} }) })
+        val vpCount = TextView(this); fun paintVp() { vpCount.text = "${ListenCore.prints(this).size} voice recording(s) saved" }; paintVp(); p.addView(vpCount)
+        button("Add a recording of my voice (20 s)") { Thread { val e = VoiceEnroll.record(this, 20) { t -> runOnUiThread { lisOut.text = "Keep talking normally… ${t}s" } }; runOnUiThread { lisOut.text = e.ifEmpty { "Saved. Add more for a wider range of your voice." }; paintVp() } }.start() }
+        button("Forget my voice") { ListenCore.clearPrints(this); paintVp(); lisOut.text = "Voice removed." }
+        button("Show what Roxy has learned about me") { lisOut.text = ListenCore.details(this).ifBlank { "Nothing yet." } }
+        button("Forget everything learned") { ListenCore.clearDetails(this); lisOut.text = "Forgotten." }
+        p.addView(lisOut)
+        note("Audio is turned into text by your speech-to-text server, then thrown away; only short facts are kept, and only on this phone. A conversation is read after a 90-second pause. Add several recordings (normal, quiet, tired); a new voice only needs to match one. Turning this on switches off the \"Hey Roxy\" on-device wake word, because only one can use the microphone.")
+
         h("Art")
         val ap = AgentBrain.prefs(this)
         p.addView(Switch(this).apply { text = "Let Roxy draw pictures"; isChecked = ap.getBoolean("art_enabled", true); setOnCheckedChangeListener { _, on -> ap.edit().putBoolean("art_enabled", on).apply() } })

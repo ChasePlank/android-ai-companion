@@ -16,8 +16,9 @@ class ListenResumeReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent?) {
         val a = i?.action ?: return
         if (a != Intent.ACTION_BOOT_COMPLETED && a != Intent.ACTION_MY_PACKAGE_REPLACED) return
-        if (!c.getSharedPreferences("hands_free_options", Context.MODE_PRIVATE).getBoolean("listening_enabled", false)) return
-        try { c.startForegroundService(Intent(c, HandsFreeService::class.java)) }
+        val listenToMe = c.getSharedPreferences("agent_brain", Context.MODE_PRIVATE).getBoolean("listen_enabled", false)
+        if (!listenToMe && !c.getSharedPreferences("hands_free_options", Context.MODE_PRIVATE).getBoolean("listening_enabled", false)) return
+        try { c.startForegroundService(Intent(c, if (listenToMe) ListenService::class.java else HandsFreeService::class.java)) }
         catch (e: RuntimeException) {
             val nm = c.getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(NotificationChannel("roxy_resume", "Resume listening", NotificationManager.IMPORTANCE_DEFAULT))
