@@ -53,9 +53,16 @@ class ListenService : Service() {
             while (running && ListenCore.enabled(this)) {
                 val got = rec.read(buf, 0, chunk); if (got <= 0) continue
                 val f = FloatArray(got) { buf[it] / 32768f }; var e = 0.0; for (v in f) e += v * v; val level = sqrt(e / got)
-                if (level > 0.02) { if (utter.isEmpty()) { utter.addAll(pre); } utter.add(f); quiet = 0; voiced++ }
-                else if (utter.isNotEmpty()) { utter.add(f); if (++quiet > 50) { finish(utter, voiced); utter.clear(); voiced = 0; quiet = 0 } } // about 1 s of silence
-                else { pre.addLast(f); if (pre.size > 15) pre.removeFirst() }
+                if (level > 0.02) {
+                    if (utter.isEmpty()) utter.addAll(pre)
+                    utter.add(f); quiet = 0; voiced++
+                } else if (utter.isNotEmpty()) {
+                    utter.add(f); quiet++
+                    if (quiet > 50) { finish(utter, voiced); utter.clear(); voiced = 0; quiet = 0 } // about 1 s of silence
+                } else {
+                    pre.addLast(f)
+                    if (pre.size > 15) pre.removeFirst()
+                }
                 if (utter.size > 1250) { finish(utter, voiced); utter.clear(); voiced = 0; quiet = 0 } // 25 s at most
                 val now = System.currentTimeMillis(); if (now - lastIdle > 10_000) { lastIdle = now; pool.execute { try { ListenCore.idle(this) } catch (e: Exception) { } } }
             }
