@@ -31,6 +31,8 @@ public class RecoveryActivity extends Activity {
   TextView help = new TextView(this); help.setTextColor(Color.WHITE); help.setText("Your calibration and conversations have not been cleared. Try the new interface once. If it closes, reopen Alongside here and copy the crash report below. Native crashes may not produce this report."); root.addView(help);
   add(root, "Try new interface", () -> open(AlongsideActivity.class));
   add(root, "Open previous model inspector", () -> open(ModelNodeActivity.class));
+ add(root, "Talk to Roxy (assistant panel)", () -> open(SummonActivity.class));
+ add(root, "Assistant settings · Letta import, sign-in, sync, listening, art", () -> open(AgentSettingsActivity.class));
   add(root, "Copy crash report", () -> {
    if (crashText.isEmpty()) { Toast.makeText(this, "No captured report yet", Toast.LENGTH_LONG).show(); return; }
    ClipboardManager clipboard = (ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
