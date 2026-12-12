@@ -233,6 +233,7 @@ class AlongsideActivity : Activity() {
     private fun chatPage() {
         panel.addView(label("Chat · animation mode locked on", 18f)); speechToggle(); historyError?.let { panel.addView(label(it)) }
         for (i in 0 until history.length()) { val m = history.getJSONObject(i); val user = m.optString("role") == "user"; val bubble = label("${if (user) "You" else names[character]}: ${m.optString("content")}").apply { gravity = if (user) Gravity.END else Gravity.START; setTextIsSelectable(true); background = GradientDrawable().apply { setColor(card); cornerRadius = dp(12).toFloat() } }; panel.addView(bubble, LinearLayout.LayoutParams(-1, -2).apply { setMargins(if (user) dp(28) else dp(4), dp(4), if (user) dp(4) else dp(28), dp(4)) }) }
+        if (busy) panel.addView(ThinkingBubble.create(this, names[character], ink, card), LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(4), dp(4), dp(28), dp(4)) })
         val input = EditText(this).apply { hint = "Message ${names[character]}"; setTextColor(ink); setHintTextColor(ink); maxLines = 4; isEnabled = !busy && historyError == null }; panel.addView(input)
         button(panel, if (busy) "Waiting for local reply…" else "Send") { submit(input.text.toString()) }.isEnabled = !busy && historyError == null
         button(panel, "Stop response / speech") { stopRequest(); renderPage() }; scroll.post { if (alive && page == "Chat") scroll.fullScroll(View.FOCUS_DOWN) }

@@ -64,6 +64,7 @@
   <fieldset><legend>Listening</legend>
     <label><input type="checkbox" name="listen.enabled"> Let the characters listen to me through the microphone (off by default)</label>
     <label><input type="checkbox" name="listen.onlyWhenNamed"> Only keep things I say after naming a character (best protection against TV and other people)</label>
+    <label><input type="checkbox" name="listen.bothSides"> When I am talking with someone else, read both sides for context (other voices are never saved, only facts about me)</label>
     <label><input type="checkbox" name="listen.onlyMyVoice"> Only listen to my voice (needs the voiceprint below; ignores TV and other people)</label>
     <label>Voice match <span class="row"><span>Strict</span><input type="range" name="listen.voiceThreshold" min="0.4" max="2.5" step="0.1" style="flex:1" aria-label="Voice match from strict to loose"><span>Loose</span></span></label>
     <div class="row"><button type="button" id="vpEnroll">Add a recording of my voice (20 s)</button><button type="button" id="vpClear">Forget my voice</button></div><div id="vpOut" role="status"></div>

@@ -273,11 +273,11 @@ sf.addEventListener('submit', async (e) => {
 });
 boot().then(() => api('/api/settings')).then((s) => setListening(!!s.listen?.enabled)).catch(() => {});
 $('vpEnroll').onclick = async () => { $('vpEnroll').disabled = true; try { const e = await enrollVoice(20, (t) => { $('vpOut').textContent = `Keep talking normally… ${t}s`; }); const n = (await refreshVoice())?.count ?? 0; $('vpOut').textContent = e || `Saved (${n} recording${n === 1 ? '' : 's'}). Add more for a wider range of your voice.`; } catch (e) { $('vpOut').textContent = `Could not use the microphone: ${e.message}`; } finally { $('vpEnroll').disabled = false; } };
-$('vpClear').onclick = async () => { await fetch('/api/voiceprint', { method: 'DELETE' }); await refreshVoice(); $('vpOut').textContent = 'Voiceprint removed.'; };
+$('vpClear').onclick = async () => { await fetch('/api/voiceprint', { method: 'DELETE', headers: { 'X-Companion': '1' } }); await refreshVoice(); $('vpOut').textContent = 'Voiceprint removed.'; };
 const paintArt = async () => { const r = await api('/api/art').catch(() => ({ files: [] })); $('artGallery').replaceChildren(...(r.files ?? []).slice(0, 8).map((f) => { const a = document.createElement('a'); a.href = `/api/art/${f}`; a.target = '_blank'; const i = document.createElement('img'); i.src = `/api/art/${f}`; i.alt = ''; a.append(i); return a; })); };
 $('artGo').onclick = async () => { const p = $('artTry').value.trim(); if (!p) return; $('artGo').disabled = true; $('artOut').textContent = 'Drawing… this can take a minute.'; try { const r = await api('/api/art', { prompt: p }); $('artOut').textContent = r.error ? `Failed: ${r.error}` : `Done. Prompt used: ${r.prompt}`; await paintArt(); } catch (e) { $('artOut').textContent = `Failed: ${e.message}`; } finally { $('artGo').disabled = false; } };
 $('lisShow').onclick = async () => { const r = await api('/api/listen'); $('lisOut').textContent = r.details || 'Nothing yet.'; };
-$('lisClear').onclick = async () => { await fetch('/api/listen', { method: 'DELETE' }); $('lisOut').textContent = 'Forgotten.'; };
+$('lisClear').onclick = async () => { await fetch('/api/listen', { method: 'DELETE', headers: { 'X-Companion': '1' } }); $('lisOut').textContent = 'Forgotten.'; };
 // ---- character community ----
 let lastPing = 0; const ping = () => { const t = Date.now(); if (t - lastPing > 30000) { lastPing = t; api('/api/active', {}).catch(() => {}); } };
 for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchstart']) addEventListener(ev, ping, { passive: true });

@@ -39,6 +39,10 @@ jobs:
         run: |
           python3 -m py_compile tools/apply_relationship_rules.py
           python3 tools/apply_relationship_rules.py
+      - name: Keep replies running when the phone is rotated
+        run: |
+          python3 -m py_compile tools/apply_robustness.py
+          python3 tools/apply_robustness.py
       - uses: actions/setup-java@v5
         with:
           distribution: oracle

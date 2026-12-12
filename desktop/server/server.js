@@ -188,7 +188,7 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
         if (url.pathname === '/api/active' && req.method === 'POST') return json(res, 200, { ok: true });
         if (url.pathname === '/api/voiceprint') { // the user's own voiceprint (numbers only, never audio); owner/guest rules as for listening
           const prints = () => { const l = store.settings().listen ?? {}; return [...(validPrint(l.voiceprint) ? [l.voiceprint] : []), ...(Array.isArray(l.voiceprints) ? l.voiceprints.filter(validPrint) : [])]; };
-          if (req.method === 'GET') { const l = store.settings().listen ?? {}; const p = prints(); return json(res, 200, { has: p.length > 0, count: p.length, prints: p, onlyMyVoice: l.onlyMyVoice !== false, threshold: Number(l.voiceThreshold) || 1 }); }
+          if (req.method === 'GET') { const l = store.settings().listen ?? {}; const p = prints(); return json(res, 200, { has: p.length > 0, count: p.length, prints: p, onlyMyVoice: l.onlyMyVoice !== false, bothSides: l.bothSides !== false, threshold: Number(l.voiceThreshold) || 1 }); }
           if (req.method === 'DELETE') { store.saveSettings({ listen: { voiceprint: null, voiceprints: [], onlyMyVoice: false } }); return json(res, 200, { ok: true }); }
           if (req.method === 'POST') { const { print } = await body(req); if (!validPrint(print)) return json(res, 400, { error: 'That voiceprint is not valid' }); // each recording is its own voiceprint; matching any one is enough
             const all = [...prints(), print].slice(-12); store.saveSettings({ listen: { voiceprint: null, voiceprints: all, onlyMyVoice: true } }); return json(res, 200, { ok: true, count: all.length }); }
@@ -200,7 +200,7 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
         if (url.pathname === '/api/listen' && req.method === 'DELETE') { listener.clear(); return json(res, 200, { ok: true }); }
         if (url.pathname === '/api/listen' && req.method === 'POST') { // one short utterance of audio; never stored
           const parts = []; let n = 0; for await (const d of req) { n += d.length; if (n > 4_000_000) return json(res, 413, { error: 'Audio too long' }); parts.push(d); }
-          try { return json(res, 200, await listener.hear(Buffer.concat(parts), String(req.headers['content-type'] ?? 'audio/webm'))); } catch (e) { return json(res, 502, { error: String(e.message ?? e) }); }
+          try { return json(res, 200, await listener.hear(Buffer.concat(parts), String(req.headers['content-type'] ?? 'audio/webm'), undefined, String(req.headers['x-speaker'] ?? 'unknown'))); } catch (e) { return json(res, 502, { error: String(e.message ?? e) }); }
         }
         if (url.pathname === '/api/community' && req.method === 'GET') return json(res, 200, { ...community.status(), log: community.log(10) });
         if (url.pathname === '/api/community' && req.method === 'POST') {

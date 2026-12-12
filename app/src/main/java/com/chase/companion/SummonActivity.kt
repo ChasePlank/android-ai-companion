@@ -98,9 +98,13 @@ class SummonActivity : Activity() {
 
     private fun send() {
         val t = input.text.toString().trim(); if (t.isEmpty() || busy) return
-        input.setText(""); append("You", t); busy = true; val mark = log.length(); append("Roxy", "…")
+        input.setText(""); append("You", t); busy = true; val mark = log.length()
+        // Animated "thinking" line so it never looks frozen; tool names are listed under it while she works.
+        val used = StringBuilder(); var dots = 0
+        val tick = object : Runnable { override fun run() { if (!busy) return; dots = (dots + 1) % 4; log.text = log.text.toString().take(mark) + "\n\nRoxy is thinking" + ".".repeat(dots) + used; main.postDelayed(this, 450) } }
+        main.post(tick)
         worker.execute {
-            val r = try { AgentBrain.reply(this, t, approver) { tool -> main.post { log.append("\n[using $tool]") } } } catch (e: Exception) { "I couldn't reach my model: ${e.message}" }
+            val r = try { AgentBrain.reply(this, t, approver) { tool -> main.post { used.append("\n[using $tool]") } } } catch (e: Exception) { "I couldn't reach my model: ${e.message}" }
             main.post { busy = false; log.text = log.text.toString().take(mark); append("Roxy", ArtTools.strip(r)); ArtTools.show(this, r); speak(ArtTools.strip(r)); AgentSync.syncNow(this) }
         }
     }
