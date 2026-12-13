@@ -53,6 +53,12 @@ class SummonActivity : Activity() {
 
     /** Ordinary phone voice (Roxy's RVC voice isn't on the phone). Stops any earlier line first. */
     private fun speak(text: String) {
+        if (speakOn() && text.isNotBlank() && text != "…" && RoxyVoice.wanted(this) && AgentSync.activeAgent(this).let { it == null || it.contains("roxanne", true) }) { // her converted voice, served by the desktop app
+            val id = SpeechJawState.prepare()
+            RoxyVoice.speak(this, text, onStart = { SpeechJawState.started(id) }, onDone = { SpeechJawState.finished(id) },
+                onFail = { main.post { if (!ttsReady || tts?.speak(text.take(3500), TextToSpeech.QUEUE_FLUSH, null, id) != TextToSpeech.SUCCESS) SpeechJawState.finished(id) } })
+            return
+        }
         if (!speakOn() || !ttsReady || text.isBlank() || text == "…") return
         val id = SpeechJawState.prepare()
         if (tts?.speak(text.take(3500), TextToSpeech.QUEUE_FLUSH, null, id) != TextToSpeech.SUCCESS) SpeechJawState.finished(id)

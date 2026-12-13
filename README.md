@@ -31,3 +31,6 @@ The app itself has no internet permission and stores no transcripts persistently
 - Narrow, permission-gated device actions; confirmation for consequential actions.
 
 Do not commit API keys, signing keys, personal conversations, or downloaded model weights.
+
+## Roxy's voice on the phone
+Her converted voice (Piper then RVC) runs on the desktop. In the desktop app turn on "Let my phone use this voice", then in the phone's Assistant settings enter the desktop address and token. Replies use her voice while the desktop is reachable and fall back to the phone voice otherwise.

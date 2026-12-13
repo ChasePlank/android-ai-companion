@@ -102,7 +102,7 @@ export const DEFAULT_SETTINGS = {
   dev: { enabled: false, fails: 0, locked: false },
   devOverride: { on: false, scores: {} },
   relationship: {},
-  voice: { enabled: false, python: 'python', port: 5200 },
+  voice: { enabled: false, python: 'python', port: 5200, share: false, sharePort: 5201, shareToken: '' },
   speech: true,
   activeAgent: null,
   loonaAgent: null,

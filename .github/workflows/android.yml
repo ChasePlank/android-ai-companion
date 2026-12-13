@@ -39,6 +39,10 @@ jobs:
         run: |
           python3 -m py_compile tools/apply_relationship_rules.py
           python3 tools/apply_relationship_rules.py
+      - name: Use Roxy's voice from the desktop in hands-free replies
+        run: |
+          python3 -m py_compile tools/apply_roxy_voice_link.py
+          python3 tools/apply_roxy_voice_link.py
       - name: Keep replies running when the phone is rotated
         run: |
           python3 -m py_compile tools/apply_robustness.py

@@ -12,6 +12,7 @@ import { createTools, ApprovalQueue } from './tools.js';
 import { LettaClient, exportAll, importAgentFile } from './letta-export.js';
 import { runSync } from './agent-sync.js';
 import { createVoice } from './voice.js';
+import { createVoiceShare } from './voice-share.js';
 import { readGlb, rigMatch } from './glb.js';
 import { createAuth } from './auth.js';
 import { listModels as listLlmModels } from './ollama.js';
@@ -39,6 +40,7 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
   const state = { hist: new Map(), lettaPrimed: false, port: 0 };
   const approvals = new ApprovalQueue();
   const voice = createVoice({ getSettings: () => store.settings(), fetchImpl });
+  const voiceShare = createVoiceShare({ store, voice }); state.voiceShare = voiceShare;
   const art = createArt({ store, llm });
   const tools = createTools({ store, approvals, fetchImpl, art });
   const auth = createAuth({ store, fetchImpl });
@@ -223,7 +225,8 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
           if (patch.memoryToken === '••••') delete patch.memoryToken;
           if (patch.web?.googleKey === '••••') delete patch.web.googleKey; if (patch.art?.apiKey === '••••') delete patch.art.apiKey; if (patch.listen) { delete patch.listen.voiceprint; delete patch.listen.voiceprints; } // voiceprints only change through /api/voiceprint
           if (patch.sync && (typeof patch.sync.repo !== 'string' || !/^[\w.-]+\/[\w.-]+$/.test(patch.sync.repo))) throw Object.assign(new Error('Sync repo must look like owner/name'), { code: 400 });
-          const saved = store.saveSettings(patch);
+          if (patch.voice) delete patch.voice.shareToken; // only the server makes it
+          const saved = store.saveSettings(patch); voiceShare.reconcile();
           if (agentChanged) state.hist.clear();
           return json(res, 200, publicSettings(saved));
         }
@@ -310,6 +313,7 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
           fs.unlinkSync(userModelPath(name)); if (store.settings().activeModel === name) store.saveSettings({ activeModel: '' });
           return json(res, 200, { models: listModels(), active: activeModel()?.file ?? null });
         }
+        if (url.pathname === '/api/voice-share' && req.method === 'GET') { voiceShare.reconcile(); return json(res, 200, voiceShare.info()); }
         if (url.pathname === '/api/speak' && req.method === 'POST') {
           const { text, mood } = await body(req);
           if (!voice.enabled()) return json(res, 409, { error: 'Roxanne voice is off' });
@@ -367,8 +371,8 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
 
 export function startServer({ store, distDir, modelsDir, port = 0, llm, rig, fetchImpl }) {
   const { handler, state } = createApp({ store, distDir, modelsDir, llm, rig, fetchImpl });
-  const server = http.createServer(handler); state.community.start(); server.on('close', () => state.community.stop());
-  return new Promise((ok, bad) => { server.once('error', bad); server.listen(port, '127.0.0.1', () => { state.port = server.address().port; state.auth?.restore().then(() => { store.startup(); if (store.settings().sync?.enabled) state.syncNow?.(); }); ok({ server, port: state.port, state }); }); });
+  const server = http.createServer(handler); state.community.start(); server.on('close', () => { state.community.stop(); state.voiceShare.close(); });
+  return new Promise((ok, bad) => { server.once('error', bad); server.listen(port, '127.0.0.1', () => { state.port = server.address().port; state.voiceShare.reconcile(); state.auth?.restore().then(() => { store.startup(); if (store.settings().sync?.enabled) state.syncNow?.(); }); ok({ server, port: state.port, state }); }); });
 }
 
 // `node server/server.js` = browser mode on http://127.0.0.1:5173

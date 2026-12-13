@@ -118,6 +118,16 @@ class AgentSettingsActivity : Activity() {
         p.addView(lisOut)
         note("Audio is turned into text by your speech-to-text server, then thrown away; only short facts are kept, and only on this phone. A conversation is read after a 90-second pause. Add several recordings (normal, quiet, tired); a new voice only needs to match one. Turning this on switches off the \"Hey Roxy\" on-device wake word, because only one can use the microphone.")
 
+        h("Roxy's voice")
+        val rv = AgentBrain.prefs(this)
+        p.addView(Switch(this).apply { text = "Use Roxy's converted voice from my desktop (falls back to the phone voice when it is away)"; isChecked = rv.getBoolean("roxy_voice_on", false); setOnCheckedChangeListener { _, on -> rv.edit().putBoolean("roxy_voice_on", on).apply() } })
+        field("Desktop address (shown in the desktop app: Settings > Roxanne voice)", rv.getString("roxy_voice_url", "") ?: "") { v -> rv.edit().putString("roxy_voice_url", v).apply() }
+        field("Secret token", rv.getString("roxy_voice_token", "") ?: "", true) { v -> rv.edit().putString("roxy_voice_token", v).apply() }
+        val rvOut = TextView(this)
+        button("Test Roxy's voice") { Thread { try { val w = RoxyVoice.fetch(this, "Hello, it's me, Roxy.", null, 4000); runOnUiThread { rvOut.text = if (w == null) "Connected, but there was nothing to say." else "Connected (${w.size / 1024} KB of audio)." } } catch (e: Exception) { runOnUiThread { rvOut.text = "Could not reach it: ${e.message}" } } }.start() }
+        p.addView(rvOut)
+        note("The Roxy voice runs on your computer (Piper then RVC); the phone cannot run it by itself. Turn on \"Let my phone use this voice\" in the desktop app, then type its address and token here. Away from home it uses the normal phone voice.")
+
         h("Art")
         val ap = AgentBrain.prefs(this)
         p.addView(Switch(this).apply { text = "Let Roxy draw pictures"; isChecked = ap.getBoolean("art_enabled", true); setOnCheckedChangeListener { _, on -> ap.edit().putBoolean("art_enabled", on).apply() } })
