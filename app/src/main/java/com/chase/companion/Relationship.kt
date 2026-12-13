@@ -92,8 +92,10 @@ internal object Relationship {
             else messages.add("Warning: your relationship with $name has dropped to $lv.")
         }
         if (levels[to].first !in s.reached && to >= 2) s.reached.add(levels[to].first)
-        save(c, name, s); return Result(kind, delta, messages)
+        save(c, name, s); try { Gossip.noteTreatment(c, name, kind) } catch (e: Exception) { }; return Result(kind, delta, messages)
     }
+    /** A score change that does not come from a message (confirmed hearsay). Follows the same Hate rules as everything else. */
+    fun adjust(c: Context, name: String, raw: Double) { val s = load(c, name); apply(s, raw); if (s.recovering && s.score >= START) s.recovering = false; save(c, name, s) }
     fun reset(c: Context) { prefs(c).edit().clear().apply() }
 }
 
