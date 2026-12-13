@@ -43,3 +43,13 @@ dialog::backdrop { background:#000a; }
 
 .msg img.art { display: block; max-width: min(100%, 420px); max-height: 420px; margin-top: .5rem; border-radius: 8px; }
 #artGallery { display: flex; flex-wrap: wrap; gap: 6px; } #artGallery img { height: 72px; border-radius: 4px; }
+
+#sceneBtn { position:absolute; top:8px; left:8px; z-index:3; }
+#scenePanel { position:absolute; top:40px; left:8px; z-index:3; width:340px; max-height:calc(100% - 56px); overflow:auto; padding:8px; border-radius:8px; background:rgba(15,20,28,.92); color:#e8eef5; font-size:13px; }
+#scenePanel .sc-row { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin:6px 0; }
+#scenePanel input[type=number] { width:56px; } #scenePanel select#scList { width:100%; }
+.sc-btn { padding:2px 8px; border:1px solid #556; border-radius:4px; cursor:pointer; }
+#sc2d { position:relative; width:100%; aspect-ratio:16/9; border-radius:6px; overflow:hidden; touch-action:none; background:#333; }
+#sc2d .sc-floor { position:absolute; left:0; right:0; top:85%; bottom:0; opacity:.9; }
+#sc2d .sc-me { position:absolute; left:50%; top:85%; transform:translate(-50%,-100%); height:62%; width:18%; border:1px dashed #fff8; border-radius:40% 40% 8% 8%; color:#fff8; font-size:10px; text-align:center; pointer-events:none; }
+#sc2d .sc-prop { position:absolute; cursor:grab; } #sc2d .sc-prop.on { outline:2px solid #6cf; }

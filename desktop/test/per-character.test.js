@@ -110,3 +110,14 @@ test('voice: each recording is kept, up to a limit, and settings saves cannot ov
     assert.equal((await get('/api/voiceprint')).count, 0);
   } finally { server.close(); }
 });
+
+test('scene is saved per character, cleaned, and survives a restart of the request', async () => {
+  const { server, post, get } = await mk({});
+  try {
+    assert.equal((await get('/api/scene?name=Roxanne')).saved, false);
+    const r = await (await post('/api/scene?name=Roxanne', { scene: { bg: { kind: 'color', c1: '#112233' }, props: [{ kind: 'box', x: 99, color: '#ff0000' }, { kind: 'bad' }] } })).json();
+    assert.equal(r.scene.props.length, 1); assert.equal(r.scene.props[0].x, 3);
+    assert.equal((await get('/api/scene?name=Roxanne')).scene.bg.c1, '#112233'); assert.equal((await get('/api/scene?name=Loona')).saved, false);
+    assert.equal((await fetch(`http://127.0.0.1:${server.address().port}/api/scene?name=Roxanne`, { method: 'POST', body: '{}' })).status, 403);
+  } finally { server.close(); }
+});

@@ -104,6 +104,7 @@ class AgentSettingsActivity : Activity() {
             try { startForegroundService(Intent(this, ListenService::class.java)) } catch (e: RuntimeException) { lp.edit().putBoolean("listen_enabled", false).apply(); lisOut.text = "Could not start: ${e.message}" } }
         p.addView(Switch(this).apply { text = "Let Roxy listen to me and learn about me (off by default)"; isChecked = lp.getBoolean("listen_enabled", false)
             setOnCheckedChangeListener { _, on -> lp.edit().putBoolean("listen_enabled", on).apply(); if (on) startListen() else stopService(Intent(this@AgentSettingsActivity, ListenService::class.java)) } })
+        p.addView(Switch(this).apply { text = "Answer when I say her name first (\"Roxy, ...\"), using this same listening, so \"Hey Roxy\" is not needed"; isChecked = lp.getBoolean("listen_wake", true); setOnCheckedChangeListener { _, on -> lp.edit().putBoolean("listen_wake", on).apply() } })
         p.addView(Switch(this).apply { text = "When I talk with someone else, read both sides for context (other voices are never saved, only facts about me)"; isChecked = lp.getBoolean("listen_both", true); setOnCheckedChangeListener { _, on -> lp.edit().putBoolean("listen_both", on).apply() } })
         field("Speech-to-text address (blank = your model server's /audio/transcriptions)", lp.getString("listen_stt", "") ?: "") { v -> lp.edit().putString("listen_stt", v).apply() }
         field("Transcription model (blank = whisper-1)", lp.getString("listen_stt_model", "") ?: "") { v -> lp.edit().putString("listen_stt_model", v).apply() }

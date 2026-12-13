@@ -53,6 +53,7 @@ class ListenService : Service() {
             while (running && ListenCore.enabled(this)) {
                 val got = rec.read(buf, 0, chunk); if (got <= 0) continue
                 val f = FloatArray(got) { buf[it] / 32768f }; var e = 0.0; for (v in f) e += v * v; val level = sqrt(e / got)
+                if (WakeReply.muted()) { utter.clear(); pre.clear(); voiced = 0; quiet = 0; continue }
                 if (level > 0.02) {
                     if (utter.isEmpty()) utter.addAll(pre)
                     utter.add(f); quiet = 0; voiced++
@@ -73,7 +74,7 @@ class ListenService : Service() {
         val pcm = FloatArray(parts.sumOf { it.size }); var o = 0; for (p in parts) { System.arraycopy(p, 0, pcm, o, p.size); o += p.size }
         val who = ListenCore.whoIs(this, pcm); if (who == "other" && !ListenCore.both(this)) return
         val c: Context = this
-        pool.execute { try { val text = ListenCore.transcribe(c, pcm); if (text.isNotBlank()) ListenCore.add(c, who, text) } catch (e: Exception) { /* server unreachable: this utterance is dropped */ } }
+        pool.execute { try { val text = ListenCore.transcribe(c, pcm); if (text.isNotBlank()) { ListenCore.add(c, who, text); WakeReply.handle(c, who, text) } } catch (e: Exception) { /* server unreachable: this utterance is dropped */ } }
     }
 }
 

@@ -3,7 +3,21 @@
 <title>Alongside</title><link rel="stylesheet" href="style.css"></head>
 <body>
 <main>
-  <section id="stage"><canvas id="view"></canvas><div id="banner" hidden></div></section>
+  <section id="stage"><canvas id="view"></canvas><div id="banner" hidden></div>
+    <button id="sceneBtn" type="button" title="Edit the scene behind the character">Scene</button>
+    <div id="scenePanel" hidden>
+      <div class="sc-row"><b>Scene</b><button id="scClose" type="button">Close</button></div>
+      <div id="sc2d" title="2D layout: drag the shapes. In the 3D view, drag a shape on the floor (Shift lifts it)."></div>
+      <div class="sc-row"><label>Backdrop <select id="scBgKind"><option value="color">Color</option><option value="gradient">Gradient</option><option value="image">Image</option></select></label><input type="color" id="scC1"><input type="color" id="scC2"><label class="sc-btn">Image<input type="file" id="scImg" accept="image/png,image/jpeg,image/webp" hidden></label></div>
+      <div class="sc-row"><label><input type="checkbox" id="scFloor"> Floor</label><input type="color" id="scFloorC"></div>
+      <div class="sc-row"><select id="scKind"></select><input type="color" id="scNewColor" value="#c0392b"><button id="scAdd" type="button">Add</button></div>
+      <div class="sc-row"><select id="scList" size="3"></select></div>
+      <div id="scProp" hidden>
+        <div class="sc-row"><input type="color" id="scColor"><label>Size <input type="range" id="scSize" min="0.1" max="3" step="0.05"></label><label>Turn <input type="range" id="scRot" min="0" max="360" step="5"></label></div>
+        <div class="sc-row"><label>X <input type="number" id="scX" min="-3" max="3" step="0.1"></label><label>Up <input type="number" id="scY" min="0" max="3" step="0.1"></label><label>Depth <input type="number" id="scZ" min="-3" max="3" step="0.1"></label><button id="scDel" type="button">Delete</button></div>
+      </div>
+      <div class="sc-row"><button id="scExport" type="button">Export</button><label class="sc-btn">Import<input type="file" id="scImport" accept="application/json" hidden></label><small>Saved automatically.</small></div>
+    </div></section>
   <aside id="chat">
     <header><select id="charSel" title="Character"></select><label id="nudeBox" hidden><input type="checkbox" id="nudeChk"> Nude variant</label><span id="state"></span><button id="nodesBtn" title="Nodes (pose defaults and limits)">Nodes</button><button id="settingsBtn" title="Settings">⚙</button></header>
     <details id="partsBox" hidden><summary>Parts (show or hide meshes)</summary><div id="parts"></div><button type="button" id="partsAll">Show all</button></details>

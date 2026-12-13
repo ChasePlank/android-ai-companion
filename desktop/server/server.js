@@ -6,7 +6,8 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Store } from './store.js';
+import { Store, charSlug } from './store.js';
+import { sanitizeScene } from '../shared/scene.js';
 import { chatOpenAI, chatLetta, completeOpenAI, stripThink, numCtxOf } from './llm.js';
 import { createTools, ApprovalQueue } from './tools.js';
 import { LettaClient, exportAll, importAgentFile } from './letta-export.js';
@@ -281,6 +282,14 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
           const nodes = nodesOf(file); if (!nodes) return json(res, 404, { error: 'Model not found' }); const now = new Set(nodes);
           const raw = store.calibration(file) ?? {}; const saved = new Set([...Object.keys(raw.defaults ?? {}), ...Object.keys(raw.limits ?? {}), ...Object.keys(raw.labels ?? {})]);
           return json(res, 200, { file, nodes, profile: cleanProfile(raw, nodes), rig: rigFor(file), added: nodes.filter((n) => !before.has(n)), removed: [...before].filter((n) => !now.has(n)), unmatched: [...saved].filter((n) => !now.has(n)) });
+        }
+        if (url.pathname === '/api/scene' && (req.method === 'GET' || req.method === 'POST')) {
+          // The backdrop and props behind a character (shared/scene.js). One file per character; nothing here is sent anywhere.
+          const name = String(url.searchParams.get('name') ?? ''); const slug = charSlug(name); if (!slug) return json(res, 400, { error: 'Which character?' });
+          const dir = path.join(store.dataDir(), 'scenes'); const file = path.join(dir, `${slug}.json`);
+          if (req.method === 'GET') { let raw = null; try { raw = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* none saved yet */ } return json(res, 200, { name, scene: sanitizeScene(raw), saved: raw != null }); }
+          let o; try { o = JSON.parse((await rawBody(req, 2 * 1024 * 1024)).toString('utf8')); } catch { return json(res, 400, { error: 'Not a scene' }); }
+          const clean = sanitizeScene(o.scene ?? o); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file, JSON.stringify(clean)); return json(res, 200, { name, scene: clean, saved: true });
         }
         if (url.pathname === '/api/calibration/export' && req.method === 'GET') return json(res, 200, { format: 'alongside-calibration-v1', profiles: store.allCalibration() });
         if (url.pathname === '/api/calibration/import' && req.method === 'POST') {

@@ -1,4 +1,5 @@
 import { RoxanneViewer } from './viewer.js';
+import { initScene } from './scene.js';
 import { ROXANNE_RIG } from '../shared/rig.js';
 import { setListening, enrollVoice, refreshVoice } from './listen.js';
 
@@ -10,7 +11,7 @@ const api = async (path, body) => {
   return j;
 };
 
-let viewer, status, busy = false;
+let viewer, status, busy = false, sceneEditor;
 const log = $('log');
 const IMG = /\n?\[image:(\d{10,}-[a-z0-9-]{1,40}\.(?:png|jpg|webp))\]/g;
 function add(kind, text, rel) { const d = document.createElement('div'); d.className = `msg ${kind}`; const pics = [...String(text).matchAll(IMG)].map((m) => m[1]); d.textContent = String(text).replace(IMG, ''); for (const f of pics) { const a = document.createElement('a'); a.href = `/api/art/${f}`; a.target = '_blank'; a.rel = 'noopener'; const i = document.createElement('img'); i.src = `/api/art/${f}`; i.alt = 'Generated picture'; i.className = 'art'; i.loading = 'lazy'; a.append(i); d.append(a); } log.append(d); if (rel) tagRel(d, rel); log.scrollTop = log.scrollHeight; return d; }
@@ -113,7 +114,7 @@ async function showModel(file) {
     const r = await viewer.load(`/models/${encodeURIComponent(file)}`, cal?.rig, cal?.profile?.orientation);
     hiddenParts = (await api('/api/settings')).meshHidden ?? {};
     for (const id of hiddenParts[file] ?? []) viewer.setMeshVisible(id, false);
-    paintParts(file);
+    paintParts(file); sceneEditor?.load?.();
     $('state').textContent = '';
     if (status.model && status.model.controllable === false) add('err', `“${file}” has no head, arm or tail joints the app could find, so body gestures are off for this model.`);
   } catch (e) { add('err', `Could not load model: ${e.message}`); }
@@ -159,7 +160,9 @@ async function boot() {
   $('banner').hidden = status.persona || !status.owner;
   if (!status.persona) $('banner').textContent = 'Roxanne’s persona and memory have not been loaded yet, so a generic prompt is in use. Sign in with GitHub, or import her Letta agent in Settings.';
   await showModel(status.model?.file ?? ROXANNE_RIG.file); await refreshHeader(undefined, status.model?.file).catch(() => {}); await loadHistory().catch(() => {});
-  window.__companion = { viewer, send };
+  sceneEditor = initScene({ viewer, $, api, getName: () => characters.find((c) => c.file === ($('charSel').value) || c.nude === status.model?.file)?.name ?? $('charSel').selectedOptions[0]?.textContent ?? '' });
+  sceneEditor.load();
+  window.__companion = { viewer, send, sceneEditor };
 }
 
 $('form').addEventListener('submit', (e) => { e.preventDefault(); const t = $('input').value; $('input').value = ''; send(t); });

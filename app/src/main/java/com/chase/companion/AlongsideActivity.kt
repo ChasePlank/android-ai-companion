@@ -122,7 +122,7 @@ class AlongsideActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
         window.statusBarColor = bg; window.navigationBarColor = bg
         if (Build.VERSION.SDK_INT >= 30) window.insetsController?.setSystemBarsAppearance(if (appPrefs.getString("theme", "Natural") == "Light") WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS else 0, WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg); SceneStore.backdrop(this@AlongsideActivity, CompanionCue.name)?.let { background = it } }
         root.setOnApplyWindowInsetsListener { view, insets ->
             if (Build.VERSION.SDK_INT >= 30) { val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()); val keyboard = insets.getInsets(WindowInsets.Type.ime()); view.setPadding(bars.left + dp(8), bars.top, bars.right + dp(8), max(bars.bottom, keyboard.bottom)) }
             else view.setPadding(insets.systemWindowInsetLeft + dp(8), insets.systemWindowInsetTop, insets.systemWindowInsetRight + dp(8), insets.systemWindowInsetBottom)

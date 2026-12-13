@@ -81,6 +81,7 @@ class SummonActivity : Activity() {
         bottom.addView(Button(this).apply { text = "Settings"; setOnClickListener { startActivity(Intent(this@SummonActivity, AgentSettingsActivity::class.java)) } })
         bottom.addView(Button(this).apply { text = "Close"; setOnClickListener { finish() } })
         panel.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f)); panel.addView(row); panel.addView(bottom)
+        SceneStore.backdrop(this, CompanionCue.name)?.let { panel.background = it }
         setContentView(panel)
         window.setGravity(Gravity.BOTTOM)
         window.setLayout(-1, (resources.displayMetrics.heightPixels * 0.6).toInt())

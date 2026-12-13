@@ -59,6 +59,7 @@ object CompanionCue {
         fun button(title: String, action: () -> Unit) { panel.addView(Button(a).apply { text = title; isAllCaps = false; setOnClickListener { action() } }) }
         button("Talk to Roxy now (assistant panel)") { a.startActivity(Intent(a, SummonActivity::class.java)) }
         button("Assistant settings · Letta import, GitHub sign-in, sync, \"Hey Roxy\" listening, art") { a.startActivity(Intent(a, AgentSettingsActivity::class.java)) }
+        button("Scene editor · backdrop and props behind ${name}") { a.startActivity(Intent(a, SceneEditorActivity::class.java).putExtra("name", name)) }
         toggle("Microphone listening · local 20-minute test", HandsFreeState.active) { control, enabled ->
             if (!enabled) a.stopService(Intent(a, HandsFreeService::class.java))
             else if (Build.VERSION.SDK_INT < 31 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(a)) {

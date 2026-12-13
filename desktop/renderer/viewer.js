@@ -26,6 +26,45 @@ export class RoxanneViewer {
     addEventListener('resize', () => this.resize()); this.resize();
     this.renderer.setAnimationLoop(() => this.frame());
   }
+  /** The scene behind the character (shared/scene.js): props as real objects, plus a floor disc. The backdrop itself is CSS on the stage. */
+  setScene(scene) {
+    this.sceneData = scene;
+    if (this.props) { this.scene.remove(this.props); this.props.traverse((o) => { o.geometry?.dispose?.(); o.material?.dispose?.(); }); }
+    this.props = new THREE.Group(); this.propMap = new Map(); this.scene.add(this.props);
+    if (scene.floor.on) { const f = new THREE.Mesh(new THREE.CircleGeometry(2.6, 48), new THREE.MeshStandardMaterial({ color: scene.floor.color, roughness: 1 })); f.rotation.x = -Math.PI / 2; f.position.y = -0.002; f.userData.floor = true; this.props.add(f); }
+    for (const p of scene.props) {
+      const geo = { box: () => new THREE.BoxGeometry(0.3, 0.3, 0.3), sphere: () => new THREE.SphereGeometry(0.17, 24, 16), cylinder: () => new THREE.CylinderGeometry(0.15, 0.15, 0.34, 24), cone: () => new THREE.ConeGeometry(0.18, 0.36, 24), panel: () => new THREE.BoxGeometry(0.6, 0.45, 0.02) }[p.kind]();
+      const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.7 })); m.userData.prop = p.id; this.propMap.set(p.id, m); this.props.add(m); this.#place(m, p);
+    }
+    this.#mark();
+  }
+  #place(m, p) { m.scale.setScalar(p.s * 1.6); m.position.set(p.x * 0.6, p.y * 0.6 + 0.17 * p.s * 1.6, p.z * 0.6); m.rotation.y = p.r * RAD; }
+  #mark() { for (const [id, m] of this.propMap ?? []) m.material.emissive?.set(id === this.selected && this.editing ? 0x335577 : 0x000000); }
+  /** 3D editing: drag a prop on the floor (hold Shift to lift it). `onChange(prop, final)` is told about every move. Orbiting is paused only while dragging. */
+  setEditing(on, onChange, onPick) {
+    this.editing = on; this.onSceneChange = onChange; this.onScenePick = onPick; this.#mark();
+    if (this.#hooked) return; this.#hooked = true;
+    const ray = new THREE.Raycaster(), pt = new THREE.Vector2(), plane = new THREE.Plane(), hit = new THREE.Vector3(); let drag = null;
+    const aim = (e) => { const r = this.canvas.getBoundingClientRect(); pt.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(pt, this.camera); };
+    this.canvas.addEventListener('pointerdown', (e) => {
+      if (!this.editing || !this.propMap?.size) return; aim(e);
+      const h = ray.intersectObjects([...this.propMap.values()], false)[0]; if (!h) { this.select(null); this.onScenePick?.(null); return; }
+      const id = h.object.userData.prop; this.select(id); this.onScenePick?.(id); const p = this.sceneData.props.find((q) => q.id === id); if (!p) return;
+      const lift = e.shiftKey; if (lift) plane.setFromNormalAndCoplanarPoint(this.camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize().negate(), h.object.position); else plane.set(new THREE.Vector3(0, 1, 0), -h.object.position.y);
+      drag = { p, lift, off: ray.ray.intersectPlane(plane, new THREE.Vector3())?.sub(h.object.position) ?? new THREE.Vector3() }; this.controls.enabled = false; this.canvas.setPointerCapture(e.pointerId);
+    });
+    this.canvas.addEventListener('pointermove', (e) => {
+      if (!drag) return; aim(e); if (!ray.ray.intersectPlane(plane, hit)) return; hit.sub(drag.off); const m = this.propMap.get(drag.p.id); if (!m) return;
+      if (drag.lift) drag.p.y = Math.min(3, Math.max(0, (hit.y - 0.17 * drag.p.s * 1.6) / 0.6)); else { drag.p.x = Math.min(3, Math.max(-3, hit.x / 0.6)); drag.p.z = Math.min(3, Math.max(-3, hit.z / 0.6)); }
+      this.#place(m, drag.p); this.onSceneChange?.(drag.p, false);
+    });
+    const end = () => { if (!drag) return; const p = drag.p; drag = null; this.controls.enabled = true; this.onSceneChange?.(p, true); };
+    this.canvas.addEventListener('pointerup', end); this.canvas.addEventListener('pointercancel', end);
+  }
+  #hooked = false;
+  select(id) { this.selected = id; this.#mark(); }
+  refreshProp(p) { const m = this.propMap?.get(p.id); if (m) { this.#place(m, p); m.material.color.set(p.color); } }
+
   resize() {
     const w = this.canvas.clientWidth || 1, h = this.canvas.clientHeight || 1;
     this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix();

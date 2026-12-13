@@ -34,3 +34,9 @@ Do not commit API keys, signing keys, personal conversations, or downloaded mode
 
 ## Roxy's voice on the phone
 Her converted voice (Piper then RVC) runs on the desktop. In the desktop app turn on "Let my phone use this voice", then in the phone's Assistant settings enter the desktop address and token. Replies use her voice while the desktop is reachable and fall back to the phone voice otherwise.
+
+## Scene editor
+Each character can have a backdrop (color, gradient or your own picture) and up to 40 simple props. Desktop: the Scene button over the avatar opens a 2D layout (drag shapes) and lets you drag the shapes directly in the 3D view (Shift lifts one). Phone: Settings > Scene editor. Both use the same file format; Export on one and Import on the other to move a scene across. The backdrop shows behind the chat and the assistant panel on the phone; the live 3D avatar view on the phone does not draw it yet.
+
+## Saying her name
+With "Listen to me" on, saying "Roxy, ..." at the start of a sentence makes her answer (voice from the desktop if linked), using the same microphone, so the separate "Hey Roxy" service is not needed. It needs the speech-to-text server. Other people's voices never wake her once your voice is enrolled.

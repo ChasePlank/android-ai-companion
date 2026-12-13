@@ -33,6 +33,7 @@ public class RecoveryActivity extends Activity {
   add(root, "Open previous model inspector", () -> open(ModelNodeActivity.class));
  add(root, "Talk to Roxy (assistant panel)", () -> open(SummonActivity.class));
  add(root, "Assistant settings · Letta import, sign-in, sync, listening, art", () -> open(AgentSettingsActivity.class));
+ add(root, "Scene editor · backdrop and props", () -> open(SceneEditorActivity.class));
   add(root, "Copy crash report", () -> {
    if (crashText.isEmpty()) { Toast.makeText(this, "No captured report yet", Toast.LENGTH_LONG).show(); return; }
    ClipboardManager clipboard = (ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
