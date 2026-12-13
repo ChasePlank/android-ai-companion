@@ -222,9 +222,9 @@ class AvatarPreviewActivity : Activity() {
                 .viewport(surface.width.coerceAtLeast(1), surface.height.coerceAtLeast(1))
                 .build(Manipulator.Mode.ORBIT)
             cameraControls = orbit
-            val v = ModelViewer(surfaceView = surface, manipulator = orbit)
+            val v = Scene3D.viewer(surface, orbit, CompanionCue.name, this)
             viewer = v
-            v.renderer.clearOptions = Renderer.ClearOptions().apply { clear = true; discard = true; clearColor = doubleArrayOf(0.0, 0.0, 0.0, 1.0) }
+            v.renderer.clearOptions = Renderer.ClearOptions().apply { clear = true; discard = true; clearColor = doubleArrayOf(0.0, 0.0, 0.0, 1.0) }; Scene3D.finish(v, surface, CompanionCue.name, this)
             v.autoPlayAnimations = false
             surface.setOnTouchListener(v)
             val lights = v.engine.lightManager

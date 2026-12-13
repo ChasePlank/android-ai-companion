@@ -218,8 +218,8 @@ class ModelNodeActivity : Activity() {
             Utils.init()
             val orbit = Manipulator.Builder().targetPosition(0f, 0f, -4f).orbitHomePosition(0f, 0f, 0f).viewport(surface.width.coerceAtLeast(1), surface.height.coerceAtLeast(1)).build(Manipulator.Mode.ORBIT)
             cameraControls = orbit
-            val v = ModelViewer(surfaceView = surface, manipulator = orbit); viewer = v; v.autoPlayAnimations = false
-            v.renderer.clearOptions = Renderer.ClearOptions().apply { clear = true; discard = true; clearColor = doubleArrayOf(0.0, 0.0, 0.0, 1.0) }
+            val v = Scene3D.viewer(surface, orbit, CompanionCue.name, this); viewer = v; v.autoPlayAnimations = false
+            v.renderer.clearOptions = Renderer.ClearOptions().apply { clear = true; discard = true; clearColor = doubleArrayOf(0.0, 0.0, 0.0, 1.0) }; Scene3D.finish(v, surface, CompanionCue.name, this)
             val lm = v.engine.lightManager; val instance = lm.getInstance(v.light)
             if (instance != 0) { originalKeyIntensity = lm.getIntensity(instance); lm.getDirection(instance, originalKeyDirection) }
             light = IndirectLight.Builder().irradiance(1, floatArrayOf(0.7f, 0.7f, 0.7f)).intensity(30000f).build(v.engine)
