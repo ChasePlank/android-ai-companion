@@ -71,7 +71,7 @@ export class Store {
     return s;
   }
   saveSettings(patch, { internal = false } = {}) {
-    const allowed = [...(internal ? ['dev', 'relationship', 'devOverride', 'community'] : []), 'provider', 'openai', 'letta', 'memoryToken', 'speech', 'activeAgent', 'loonaAgent', 'tools', 'sync', 'voice', 'activeModel', 'meshHidden', 'background', 'listen', 'web', 'art'];
+    const allowed = [...(internal ? ['dev', 'relationship', 'devOverride', 'community', 'roleplay'] : []), 'provider', 'openai', 'letta', 'memoryToken', 'speech', 'activeAgent', 'loonaAgent', 'tools', 'sync', 'voice', 'activeModel', 'meshHidden', 'background', 'listen', 'web', 'art'];
     const ownerOnly = ['letta', 'memoryToken', 'web', 'art', 'activeAgent', 'loonaAgent', 'tools', 'sync'];
     const clean = Object.fromEntries(Object.entries(patch ?? {}).filter(([k]) => allowed.includes(k) && !(this.guest && ownerOnly.includes(k))));
     if (this.guest && clean.provider === 'letta') delete clean.provider;
@@ -204,6 +204,18 @@ export class Store {
         if (r) fs.writeFileSync(this.#p('letta/memory.md'), r.text);
       } else if (fs.existsSync(this.#p('letta/memory.dirty'))) await this.#push();
     } catch { /* best effort */ }
+  }
+
+  // ---- global roleplay memory: one file for every character (never per character, never synced to the Roxanne repo) ----
+  roleplayMemory() { try { return fs.readFileSync(this.#p('roleplay-memory.md'), 'utf8'); } catch { return ''; } }
+  addRoleplayNotes(notes) {
+    const clean = (notes ?? []).map((n) => String(n).replace(/\s+/g, ' ').trim().slice(0, 240)).filter(Boolean);
+    if (!clean.length) return [];
+    const { text, added } = mergeNotes(this.roleplayMemory(), clean);
+    if (!added.length) return [];
+    const lines = text.split('\n').filter(Boolean).slice(-200); // keep the newest 200
+    fs.writeFileSync(this.#p('roleplay-memory.md'), lines.join('\n') + '\n');
+    return added;
   }
 
   /** Appends model-written notes. Serialised so concurrent replies cannot interleave. Returns the notes actually added. */

@@ -67,6 +67,7 @@ internal object Relationship {
     }
 
     fun score(c: Context, name: String, text: String, now: Long = System.currentTimeMillis()): Result {
+        if (Roleplay.observe(c, text, now)) return Result("roleplay", 0.0, emptyList()) // roleplay never adds or takes points
         val s = load(c, name); val before = s.score; val t = " ${text.lowercase()} "
         val clarifies = clarify.containsMatchIn(t) && !denial.containsMatchIn(t)
         val insult = hit(t, insults); val type = if (insult != null) null else compliments.entries.firstOrNull { hit(t, it.value) != null }?.key
@@ -95,7 +96,7 @@ internal object Relationship {
         save(c, name, s); try { Gossip.noteTreatment(c, name, kind) } catch (e: Exception) { }; return Result(kind, delta, messages)
     }
     /** A score change that does not come from a message (confirmed hearsay). Follows the same Hate rules as everything else. */
-    fun adjust(c: Context, name: String, raw: Double) { val s = load(c, name); apply(s, raw); if (s.recovering && s.score >= START) s.recovering = false; save(c, name, s) }
+    fun adjust(c: Context, name: String, raw: Double) { if (Roleplay.active(c)) return; val s = load(c, name); apply(s, raw); if (s.recovering && s.score >= START) s.recovering = false; save(c, name, s) }
     fun reset(c: Context) { prefs(c).edit().clear().apply() }
 }
 
@@ -127,7 +128,7 @@ internal object DevMode {
 internal object AppReset {
     fun run(c: Context) {
         val app = c.applicationContext
-        Relationship.reset(app); DevMode.reset(app)
+        Relationship.reset(app); DevMode.reset(app); Roleplay.reset(app)
         app.getSharedPreferences("alongside_ui_v1", Context.MODE_PRIVATE).let { p -> val e = p.edit(); p.all.keys.filter { it.startsWith("relationship_") || it.startsWith("dev_") || it.startsWith("nude_") }.forEach { e.remove(it) }; e.apply() }
         app.getSharedPreferences("model_node_calibration_v1", Context.MODE_PRIVATE).edit().clear().apply()
         app.filesDir.listFiles { f -> f.name.startsWith("chat-") }?.forEach { it.delete() }

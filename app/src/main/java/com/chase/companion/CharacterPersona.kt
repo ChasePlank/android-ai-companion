@@ -1,7 +1,8 @@
 package com.chase.companion
 import android.content.Context
 internal object CharacterPersona {
-    fun prompt(c: Context,name: String): String {
+    fun prompt(c: Context,name: String): String = base(c, name) + Roleplay.promptFor(c)
+    private fun base(c: Context,name: String): String {
         if(name!="Roxanne" && name!="Roxy") return "You are $name, a personal companion. Be concise and honest. Never claim phone actions you cannot perform."
         check(c.assets.open("characters/Roxy_details.txt").use { it.read() }>=0)
         val persona = letta(c, "persona.md", 5500)

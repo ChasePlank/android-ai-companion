@@ -42,3 +42,6 @@ Each character can have a backdrop (color, gradient or your own picture) and up 
 With "Listen to me" on, saying "Roxy, ..." at the start of a sentence makes her answer (voice from the desktop if linked), using the same microphone, so the separate "Hey Roxy" service is not needed. It needs the speech-to-text server. Other people's voices never wake her once your voice is enrolled.
 
 On the phone, the model inspector and the avatar preview draw your scene in 3D behind the character (props are real objects lit like the character; the backdrop is the view behind a see-through surface). The orbit camera moves around all of it. Props are placed and edited in the 2D scene editor. If the scene cannot be drawn, the character shows on black as before.
+
+## Roleplay mode
+Say "let's roleplay" to any character. Give your own story and start (e.g. "let's roleplay: you are a pirate captain and I am your new navigator"), or ask her to make one up and then say yes or no. Say "stop the roleplay" to leave. Roleplay never changes the relationship score. What you enjoy in roleplay is kept in one shared memory that every character uses. Details: `docs/RELATIONSHIP_AND_RESET_DECISIONS.md`.

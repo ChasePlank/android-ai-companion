@@ -66,3 +66,11 @@ Hate and Dislike retain the previously agreed direction-dependent transitions. T
 - Verify resets leave saved defaults, calibration, and limits unchanged.
 
 Recovery rates, compliment penalties, animation sequencing, speed stacking, and exact direction-dependent transitions were referenced but not defined in this conversation. This checkpoint does not invent or change them.
+
+## Roleplay mode (19 Dec 2026)
+- Entered and left by talking ("let's roleplay", "stop the roleplay"); there is no menu. Same rules on the phone (`Roleplay.kt`) and the desktop (`desktop/shared/roleplay.js`).
+- While roleplay is in play (including the message that starts or ends it) the relationship does not move at all: no points added, none taken, no hearsay confirmation, no Gossip adjustment.
+- The player can give their own story and start, or ask the character to make one; the character proposes one story and the player accepts ("yes"), denies ("no", then a different story is offered) or asks for changes. "Never mind" cancels.
+- The player's choices (own story, accepted, turned down, asked for changes) and the character's `[RP-NOTE: ...]` tags (max 2 per reply) go to ONE global roleplay memory (`roleplay-memory.md`, newest 200 lines). Every character reads it, in and out of roleplay, so each leans toward what the player likes. It is never synced to the Roxanne memory repo.
+- Story events never become a character's own memories: `[REMEMBER: ...]` tags are dropped during roleplay.
+- A full reset clears the roleplay state and memory on the phone.
