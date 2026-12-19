@@ -22,7 +22,7 @@ import { CHARACTERS, LEVELS, nudeUnlocked, effectiveScore } from '../shared/char
 import { emptyProfile, cleanProfile, applyOp, transfer, effectiveRig, fromPhone } from '../shared/calibration.js';
 import { scoreMessage, emptyState, levelName } from '../shared/relationship.js';
 import { buildSystemPrompt } from '../shared/persona.js';
-import { step as rpStep, recordProposal, roleplayPrompt, roleplayMemoryPrompt, extractRpNotes, stripRpNotes, autoNotes, emptyRoleplay } from '../shared/roleplay.js';
+import { step as rpStep, recordProposal, roleplayPrompt, roleplayMemoryPrompt, extractRpNotes, stripRpNotes, autoNotes, emptyRoleplay, recordTurn } from '../shared/roleplay.js';
 import { relationshipPrompt } from '../shared/relationship.js';
 import { describeControls, parseControl } from '../shared/control.js';
 import { extractNotes, stripRemember } from '../shared/memory.js';
@@ -166,12 +166,13 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
       }
     }
     // Memory tags only matter for the local provider; a Letta agent manages its own memory.
-    const rpActive = rpState.phase !== 'off' || rp.event === 'exit' || rp.event === 'cancelled';
+    const rpActive = rpState.phase !== 'off' || rp.event === 'exit' || rp.event === 'cancelled' || rp.event === 'recap';
     const notes = letta || rpActive || (char !== 'Roxanne' && !store.active()) ? [] : extractNotes(raw); // story events are not real memories
     const rpNotes = [...autoNotes(rpState, rp.event, user), ...(rpActive ? extractRpNotes(raw) : [])];
     if (rpNotes.length) store.addRoleplayNotes(rpNotes);
     if (rpState.phase === 'proposing') { rpState = recordProposal(rpState, stripRpNotes(stripRemember(raw))); store.saveSettings({ roleplay: rpState }, { internal: true }); }
     raw = stripRpNotes(raw) || raw;
+    if (rpState.phase === 'on' && rp.event !== 'recap') { rpState = recordTurn(rpState, user, stripRemember(raw) || raw); store.saveSettings({ roleplay: rpState }, { internal: true }); }
     const withoutMemory = stripRemember(raw) || raw.trim();
     const { text, actions, warnings } = parseControl(withoutMemory, rigFor(activeModel()?.file));
     const shown = (text || withoutMemory.replace(/\[[A-Z]+[^\]]*\]/g, '').trim() || '…') + pictures.map((f) => `\n[image:${f}]`).join('');

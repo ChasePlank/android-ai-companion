@@ -71,3 +71,48 @@ test('server: proposal is remembered, accept starts it, deny asks for another', 
   assert.match(store.roleplayMemory(), /turned down/); assert.match(store.roleplayMemory(), /accepted/);
   server.closeAllConnections(); server.close();
 });
+
+import { roleplayPrompt, recordTurn } from '../shared/roleplay.js';
+test('"lets roleplay" alone asks for an idea or offers to suggest one', () => {
+  const r = step(emptyRoleplay(), "let's roleplay"); assert.equal(r.event, 'enter-ask');
+  assert.match(roleplayPrompt(r.state, r.event), /story idea.*suggest one/s);
+});
+test('after a stop, starting again asks continue or restart; continue, restart, recap work', () => {
+  let r = step(emptyRoleplay(), "let's roleplay: we are two knights guarding a bridge at dawn"); let st = r.state;
+  st = recordTurn(st, 'I draw my sword', 'The mist parts and a rider appears.');
+  r = step(st, 'stop the roleplay'); assert.equal(r.event, 'exit'); st = r.state;
+  assert.equal(st.phase, 'off'); assert.match(st.last.story, /knights/); assert.equal(st.last.log.length, 1);
+  // recap while stopped
+  r = step(st, 'can you recap the roleplay?'); assert.equal(r.event, 'recap'); assert.ok(r.freeze); assert.equal(r.state.phase, 'off');
+  assert.match(roleplayPrompt(r.state, r.event), /rider appears/); assert.match(roleplayPrompt(r.state, r.event), /continue it or restart/);
+  assert.equal(step(st, 'what is the weather like').event, null);
+  // starting again asks
+  r = step(st, "let's roleplay"); assert.equal(r.event, 'enter-resume'); assert.equal(r.state.phase, 'resume');
+  assert.match(roleplayPrompt(r.state, r.event), /continue that one or restart/);
+  const resumePhase = r.state;
+  assert.equal(step(resumePhase, 'recap please').event, 'recap'); assert.equal(step(resumePhase, 'recap please').state.phase, 'resume');
+  assert.equal(step(resumePhase, 'hmm not sure').event, 'resume-ask');
+  const cont = step(resumePhase, 'continue the last one'); assert.equal(cont.event, 'resumed'); assert.equal(cont.state.phase, 'on'); assert.match(cont.state.story, /knights/);
+  assert.match(roleplayPrompt(cont.state, cont.event), /rider appears/);
+  const res = step(resumePhase, 'restart'); assert.equal(res.event, 'enter-ask'); assert.equal(res.state.phase, 'setup'); assert.equal(res.state.last.story.includes('knights'), true);
+  assert.equal(step(resumePhase, 'start over and make one up').event, 'enter-propose');
+  // a new story given up front just starts it; "continue the roleplay" from off goes straight back
+  assert.equal(step(st, "let's roleplay: you are a pirate captain and I am your new navigator").event, 'enter-own');
+  assert.equal(step(st, 'continue the roleplay').event, 'resumed');
+  // recap while on does not leave the story
+  const on = step(emptyRoleplay(), 'lets roleplay: a long tale on the high seas, you are captain').state;
+  const rc = step(on, 'give me a recap'); assert.equal(rc.event, 'recap'); assert.equal(rc.state.phase, 'on');
+  // cancelling a setup keeps the earlier story
+  const c = step(step(st, "let's roleplay").state, 'nevermind'); assert.equal(c.state.last.story.includes('knights'), true);
+});
+test('server: stopped story is offered back, recap prompt carries the log', async () => {
+  const seen = []; const { server, port, store } = await mk({ chatOpenAI: async (a) => { seen.push(a.system); return 'Scene reply.'; } });
+  await chat(port, "let's roleplay: a ghost ship drifts into harbour and you are the lighthouse keeper");
+  await chat(port, 'I climb the stairs');
+  await chat(port, 'stop the roleplay');
+  assert.match(store.settings().roleplay.last.story, /ghost ship/); assert.equal(store.settings().roleplay.last.log.length, 2);
+  await chat(port, "let's roleplay"); assert.match(seen.at(-1), /continue that one or restart/);
+  await chat(port, 'recap'); assert.match(seen.at(-1), /I climb the stairs/);
+  const r = await chat(port, 'continue'); assert.equal(r.roleplay, 'on'); assert.match(seen.at(-1), /ROLEPLAY MODE is ON/);
+  server.closeAllConnections(); server.close();
+});
