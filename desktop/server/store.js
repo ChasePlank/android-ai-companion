@@ -71,7 +71,7 @@ export class Store {
     return s;
   }
   saveSettings(patch, { internal = false } = {}) {
-    const allowed = [...(internal ? ['dev', 'relationship', 'devOverride', 'community', 'roleplay'] : []), 'provider', 'openai', 'letta', 'memoryToken', 'speech', 'activeAgent', 'loonaAgent', 'tools', 'sync', 'voice', 'activeModel', 'meshHidden', 'background', 'listen', 'web', 'art'];
+    const allowed = [...(internal ? ['dev', 'relationship', 'devOverride', 'community', 'roleplay', 'moods'] : []), 'provider', 'openai', 'letta', 'memoryToken', 'speech', 'activeAgent', 'loonaAgent', 'tools', 'sync', 'voice', 'activeModel', 'meshHidden', 'background', 'listen', 'web', 'art'];
     const ownerOnly = ['letta', 'memoryToken', 'web', 'art', 'activeAgent', 'loonaAgent', 'tools', 'sync'];
     const clean = Object.fromEntries(Object.entries(patch ?? {}).filter(([k]) => allowed.includes(k) && !(this.guest && ownerOnly.includes(k))));
     if (this.guest && clean.provider === 'letta') delete clean.provider;
@@ -110,7 +110,14 @@ export class Store {
     fs.writeFileSync(this.#block(a, label), text);
   }
 
+  // ---- uploaded personalities: one file per character (see shared/personality.js); they replace the bundled or imported persona until removed ----
+  #pfile(char) { return this.#p(`personalities/${String(char).replace(/[^A-Za-z0-9._ -]/g, '_').slice(0, 80)}.json`); }
+  personalityFor(char) { try { return JSON.parse(fs.readFileSync(this.#pfile(char), 'utf8')); } catch { return null; } }
+  savePersonality(char, p) { fs.mkdirSync(path.dirname(this.#pfile(char)), { recursive: true }); fs.writeFileSync(this.#pfile(char), JSON.stringify({ ...p, uploaded: Date.now() })); }
+  deletePersonality(char) { try { fs.unlinkSync(this.#pfile(char)); return true; } catch { return false; } }
+
   persona() {
+    const up = this.personalityFor(this.char); if (up) return up.persona;
     if (this.active()) return this.readBlock('persona');
     if (this.char !== 'Roxanne') return null;
     try { return fs.readFileSync(this.#p('letta/persona.md'), 'utf8'); } catch { return this.#asset('persona.md'); }
@@ -125,6 +132,7 @@ export class Store {
   }
   /** A character's persona without switching the chat's current character (used by background work). */
   personaFor(char) {
+    const up = this.personalityFor(char); if (up) return up.persona;
     const a = this.active(char);
     if (a) { try { return fs.readFileSync(this.#block(a, 'persona'), 'utf8'); } catch { return null; } }
     if (char !== 'Roxanne') return null;

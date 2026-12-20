@@ -26,6 +26,8 @@ class AgentSettingsActivity : Activity() {
     private lateinit var syncStatus: TextView
     private lateinit var folders: TextView
     private var importOut: TextView? = null
+    private var persOutView: TextView? = null
+    private var pendingPersChar = "Roxanne"
     private val panel get() = (findViewById<ScrollView>(1)).getChildAt(0) as LinearLayout
 
     override fun onCreate(state: Bundle?) {
@@ -95,6 +97,17 @@ class AgentSettingsActivity : Activity() {
         button("Import an exported agent file (.af)") { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 12) }
         note("Letta Cloud is not used. Imported agents get the same folder layout as on the desktop and sync with it.")
         importOut = impOut
+
+        h("Personality & mood")
+        val persOut = TextView(this); p.addView(persOut)
+        var persChar = "Roxanne"
+        fun persShow() { persOut.text = Personality.get(this, persChar)?.let { "Using your uploaded personality for $persChar: ${it.summary()}" } ?: "No uploaded personality for $persChar. Pick a .md / .txt file that describes who she is, or a .json character card. Optional front matter: name, baseline (a mood such as playful, calm, smug, tired), volatility (0.3 steady to 2 dramatic)." }
+        val charBtn = Button(this).apply { text = "Character: $persChar (tap to change)"; setOnClickListener { val all = listOf("Roxanne", "Fexa", "Loona"); persChar = all[(all.indexOf(persChar) + 1) % all.size]; text = "Character: $persChar (tap to change)"; persShow() } }
+        p.addView(charBtn)
+        button("Upload a personality file") { pendingPersChar = persChar; startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 13) }
+        button("Remove the uploaded personality") { Personality.delete(this, persChar); persShow() }
+        persOut.also { persOutView = it }; persShow()
+        note("Moods shift with how you talk, long silences and the time of day, and settle back to her baseline. They never change the relationship, and they pause during roleplay.")
 
         h("Listen to me (voice recognition)")
         val lp = AgentBrain.prefs(this)
@@ -176,6 +189,9 @@ class AgentSettingsActivity : Activity() {
         val u = data?.data ?: return
         if (rc == 12 && res == RESULT_OK) { importOut?.text = "Importing…"; Thread { val r = runCatching { LettaImport.fromFile(this, contentResolver.openInputStream(u)!!.use { it.readBytes().take(30_000_000).toByteArray().toString(Charsets.UTF_8) }) }
             runOnUiThread { importOut?.text = r.fold({ l -> l.joinToString("\n") { "${it.name}: ${it.blocks} memory blocks" } + "\nPick it under Agent, then Sync now." }, { "Import failed: ${it.message}" }) } }.start(); return }
+        if (rc == 13 && res == RESULT_OK) { val ch = pendingPersChar; val name = u.lastPathSegment.orEmpty()
+            Thread { val r = runCatching { Personality.save(this, ch, Personality.parse(contentResolver.openInputStream(u)!!.use { it.readBytes().take(Personality.MAX_BYTES + 1).toByteArray().toString(Charsets.UTF_8) }, name)) }
+                runOnUiThread { persOutView?.text = r.fold({ "Uploaded for $ch: ${Personality.get(this, ch)?.summary().orEmpty()}" }, { "Upload failed: ${it.message}" }) } }.start(); return }
         if (rc == 11 && res == RESULT_OK) { contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
             AgentBrain.prefs(this).edit().putStringSet("trees", AgentBrain.trees(this).toSet() + u.toString()).apply(); refreshFolders() }
     }

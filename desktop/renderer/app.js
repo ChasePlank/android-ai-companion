@@ -229,7 +229,7 @@ $('modelFile').onchange = async () => {
   try {
     const res = await fetch('/api/models?name=' + encodeURIComponent(f.name), { method: 'POST', headers: { 'X-Companion': '1', 'Content-Type': 'application/octet-stream' }, body: f });
     const j = await res.json(); if (!res.ok) throw new Error(j.error || `HTTP ${res.status}`);
-    status = { ...status, ...(await api('/api/status')) }; await showModel(j.active); await refreshModels(j.active);
+    status = { ...status, ...(await api('/api/status')) }; await showModel(j.active); await refreshModels(j.active); refreshPersonality();
     out.textContent = `Imported ${f.name}: ${j.nodes} joints.`;
   } catch (e) { out.textContent = `Import failed: ${e.message}`; } finally { $('modelImp').disabled = false; }
 };
@@ -239,6 +239,28 @@ $('modelDel').onclick = async () => {
     status = { ...status, ...(await api('/api/status')) }; await showModel(status.model?.file ?? ROXANNE_RIG.file); await refreshModels(status.model?.file); $('modelOut').textContent = 'Removed.'; }
   catch (e) { $('modelOut').textContent = `Remove failed: ${e.message}`; }
 };
+async function refreshPersonality() {
+  try {
+    const p = await api('/api/personality'), m = await api('/api/mood');
+    $('persDel').disabled = !p.has;
+    $('persOut').textContent = p.has ? `Using your uploaded personality for ${p.char}: ${p.summary}` : `No uploaded personality for ${p.char}. Upload a .md / .txt file, or a .json character card. Optional front matter: name, baseline (a mood such as playful, calm, smug, tired), volatility (0.3 steady to 2 dramatic).`;
+    $('moodOut').textContent = `${p.char} feels ${m.mood} right now.`;
+  } catch { /* settings page only */ }
+}
+$('persImp').onclick = () => $('persFile').click();
+$('persFile').onchange = async () => {
+  const f = $('persFile').files[0]; $('persFile').value = ''; if (!f) return;
+  try {
+    const res = await fetch('/api/personality?name=' + encodeURIComponent(f.name), { method: 'POST', headers: { 'X-Companion': '1', 'Content-Type': 'text/plain' }, body: f });
+    const j = await res.json(); if (!res.ok) throw new Error(j.error || `HTTP ${res.status}`);
+    await refreshPersonality(); $('persOut').textContent = `Uploaded for ${j.char}: ${j.summary}`;
+  } catch (e) { $('persOut').textContent = `Upload failed: ${e.message}`; }
+};
+$('persDel').onclick = async () => {
+  if (!confirm('Remove the uploaded personality for this character?')) return;
+  await fetch('/api/personality', { method: 'DELETE', headers: { 'X-Companion': '1' } }); await refreshPersonality();
+};
+refreshPersonality();
 $('impBtn').onclick = async () => {
   const out = $('impOut'); out.textContent = 'Importing… this can take a while for long histories.'; $('impBtn').disabled = true;
   try {

@@ -1,8 +1,13 @@
 package com.chase.companion
 import android.content.Context
 internal object CharacterPersona {
-    fun prompt(c: Context,name: String): String = base(c, name) + Roleplay.promptFor(c) + ChatStyle.prompt(c)
+    fun prompt(c: Context,name: String): String = base(c, name) + Mood.prompt(c, name) + Roleplay.promptFor(c) + ChatStyle.prompt(c)
     private fun base(c: Context,name: String): String {
+        Personality.get(c, name)?.let { up -> return buildString { // an uploaded personality replaces the bundled one; Roxanne keeps her memory
+            append(up.persona)
+            if (name == "Roxanne" || name == "Roxy") { letta(c, "memory.md", 5500, true)?.let { append("\n\nWhat you remember about the user and your shared history:\n").append(it) }
+                append("\n\nTo keep a lasting fact about the user or your shared history, end your reply with [REMEMBER: one short note]. Use it rarely, only for things worth remembering. Never mention this tag.") }
+            append("\n\nStay in character. Never claim phone actions you cannot perform. Respect stop requests.") } }
         if(name!="Roxanne" && name!="Roxy") return "You are $name, a personal companion. Be concise and honest. Never claim phone actions you cannot perform."
         check(c.assets.open("characters/Roxy_details.txt").use { it.read() }>=0)
         val persona = letta(c, "persona.md", 5500)

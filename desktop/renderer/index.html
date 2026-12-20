@@ -63,6 +63,10 @@
     <label>Active model <select id="modelSel"></select></label>
     <div class="row"><button type="button" id="modelImp">Import .glb…</button><button type="button" id="modelDel">Remove imported model</button><input type="file" id="modelFile" accept=".glb" hidden></div>
     <small id="modelOut">Imported models are stored in the app's data folder, not the repo. Body-control gestures only work on models with Roxanne's joint names; other models still show, speak and animate the jaw if it matches.</small></fieldset>
+  <fieldset><legend>Personality &amp; mood</legend>
+    <div class="row"><button type="button" id="persImp">Upload personality…</button><button type="button" id="persDel" disabled>Remove uploaded personality</button><input type="file" id="persFile" accept=".json,.md,.txt,.markdown" hidden></div>
+    <small id="persOut">Upload a .md / .txt file that describes who she is, or a .json character card. It applies to the character you are talking to. Optional front matter: name, baseline (a mood such as playful, calm, smug, tired), volatility (0.3 steady to 2 dramatic).</small>
+    <small id="moodOut"></small></fieldset>
   <fieldset><legend>Developer mode</legend>
     <div id="devState"></div>
     <div class="row"><input type="password" id="devPw" placeholder="Password" autocomplete="off"><button type="button" id="devOn">Unlock</button><button type="button" id="devOff" hidden>Turn off</button></div>

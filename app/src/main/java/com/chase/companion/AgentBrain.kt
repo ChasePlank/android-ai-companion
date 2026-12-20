@@ -47,7 +47,8 @@ internal object AgentBrain {
 
     /** Blocking. Call from a worker thread. Saves both messages to the synced history. */
     fun reply(c: Context, user: String, approve: PhoneTools.Approver = PhoneTools.Approver { _, _ -> false }, onTool: (String) -> Unit = {}): String {
-        Roleplay.observe(c, user)
+        val rpFrozen = Roleplay.observe(c, user)
+        if (AgentSync.activeAgent(c) == null) Mood.observe(c, "Roxanne", user, rpFrozen)
         val agent = AgentSync.activeAgent(c); val tools = definitions(c, agent)
         val names = (0 until tools.length()).map { tools.getJSONObject(it).getJSONObject("function").getString("name") }
         val msgs = JSONArray().put(JSONObject().put("role", "system").put("content", systemPrompt(c, agent, names)))
