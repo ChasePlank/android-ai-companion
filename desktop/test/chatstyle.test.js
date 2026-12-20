@@ -31,3 +31,32 @@ test('server: normal chat gets the style and stock questions are stripped; rolep
   assert.doesNotMatch(seen.at(-1), /CONVERSATION STYLE/);
   server.closeAllConnections(); server.close();
 });
+
+import { repeats, similarity, COMPLAINT, LOOP_NUDGE } from '../shared/chatstyle.js';
+test('loop detection: reworded repeat questions, near-duplicate replies, user complaints', () => {
+  const prev = ['Nice! So what is your favorite food to cook at home?'];
+  assert.ok(repeats('Got it. What food do you like to cook at home the most?', prev));
+  assert.ok(!repeats('Pasta is great. Ever tried making fresh noodles?', prev));
+  assert.ok(repeats(prev[0], prev));
+  assert.ok(similarity('what is your favorite food', 'favorite food what is your') > 0.9);
+  for (const t of ['i just answered', 'I already told you', 'you already asked that', 'stop asking', 'you are repeating yourself']) assert.ok(COMPLAINT.test(t), t);
+  assert.ok(!COMPLAINT.test('I answered the door'));
+  assert.match(stylePrompt(prev, 'i just answered'), /already answered.*do not repeat or rephrase their answer/s);
+  assert.match(stylePrompt(prev, 'hi'), /already asked, which must not come back/);
+  assert.match(tidy('Wait, so what food do you like to cook most at home?', prev), /Got it|noted|Moving on/);
+  assert.equal(tidy('Pasta it is. What food do you like to cook at home?', ['What food do you like to cook at home?', 'ok.', 'hm.', 'fine.']), 'Pasta it is.');
+});
+test('server: a looping reply is retried once with a nudge', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lp-')); const assets = path.join(root, 'a'); fs.mkdirSync(assets);
+  fs.writeFileSync(path.join(assets, 'persona.md'), '---\ndescription: d\n---\nI am Roxanne.'); fs.writeFileSync(path.join(assets, 'memory.md'), '');
+  const dist = path.join(root, 'dist'); fs.mkdirSync(dist); fs.writeFileSync(path.join(dist, 'index.html'), 'ok');
+  const store = new Store({ dataDir: path.join(root, 'd'), assetsDir: assets, env: {} }); store.saveSettings({ web: { enabled: false }, art: { enabled: false } });
+  const systems = []; const replies = ['Nice! So what is your favorite food to cook at home?', 'So you cook pasta. What is your favorite food to cook at home?', 'Pasta, love that. I once burned a whole pot of it.'];
+  let n = 0;
+  const { server, port } = await startServer({ store, distDir: dist, modelsDir: root, llm: { chatOpenAI: async (a) => { systems.push(a.system); return replies[Math.min(n++, 2)]; } } });
+  const chat = async (message) => (await fetch(`http://127.0.0.1:${port}/api/chat`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Companion': '1' }, body: JSON.stringify({ message }) })).json();
+  await chat('hi'); const r = await chat('pasta, i just answered');
+  assert.equal(systems.length, 3); assert.ok(systems[2].includes(LOOP_NUDGE)); assert.match(systems[1], /already answered/);
+  assert.equal(r.text, 'Pasta, love that. I once burned a whole pot of it.');
+  server.closeAllConnections(); server.close();
+});
