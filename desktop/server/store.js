@@ -116,6 +116,11 @@ export class Store {
   savePersonality(char, p) { fs.mkdirSync(path.dirname(this.#pfile(char)), { recursive: true }); fs.writeFileSync(this.#pfile(char), JSON.stringify({ ...p, uploaded: Date.now() })); }
   deletePersonality(char) { try { fs.unlinkSync(this.#pfile(char)); return true; } catch { return false; } }
 
+  #rfile(char) { return this.#p(`research/${String(char).replace(/[^A-Za-z0-9._ -]/g, '_').slice(0, 80)}.json`); }
+  researchFor(char) { try { return JSON.parse(fs.readFileSync(this.#rfile(char), 'utf8')); } catch { return null; } }
+  saveResearch(char, r) { fs.mkdirSync(path.dirname(this.#rfile(char)), { recursive: true }); fs.writeFileSync(this.#rfile(char), JSON.stringify(r)); }
+  deleteResearch(char) { try { fs.unlinkSync(this.#rfile(char)); return true; } catch { return false; } }
+
   persona() {
     const up = this.personalityFor(this.char); if (up) return up.persona;
     if (this.active()) return this.readBlock('persona');

@@ -66,7 +66,26 @@
   <fieldset><legend>Personality &amp; mood</legend>
     <div class="row"><button type="button" id="persImp">Upload personality…</button><button type="button" id="persDel" disabled>Remove uploaded personality</button><input type="file" id="persFile" accept=".json,.md,.txt,.markdown" hidden></div>
     <small id="persOut">Upload a .md / .txt file that describes who she is, or a .json character card. It applies to the character you are talking to. Optional front matter: name, baseline (a mood such as playful, calm, smug, tired), volatility (0.3 steady to 2 dramatic).</small>
-    <small id="moodOut"></small></fieldset>
+    <small id="moodOut"></small>
+    <div class="row"><a id="persExport" href="/api/personality/export" download>Download this personality (.md)</a></div>
+    <h4>Research her from the web</h4>
+    <small>Searches several sites, keeps only facts whose exact quote is on the page, and marks a fact verified only when two independent sites agree. Fan-made sites are skipped. You review every fact and its source before anything is applied. You can also just ask her in chat: "search the web for your personality and build it".</small>
+    <label>Show / game / series (only needed if she is not a built-in character) <input id="resHint" type="text" placeholder="e.g. Helluva Boss"></label>
+    <details><summary>Use a fan-made version instead</summary>
+      <small>Only used when you describe it, give a link, or say where to find that specific version.</small>
+      <label>Name of the version <input id="resFanLabel" type="text"></label>
+      <label>Describe it <textarea id="resFanDesc" rows="4"></textarea></label>
+      <label>Link <input id="resFanLink" type="text" placeholder="https://"></label>
+      <label>Or where to find it <input id="resFanWhere" type="text" placeholder="e.g. the Baker AU page on the Helluva Boss wiki"></label>
+    </details>
+    <div class="row"><button type="button" id="resGo">Research from the web</button><button type="button" id="resDiscard" disabled>Discard research</button></div>
+    <small id="resStatus"></small>
+    <div id="resReview" hidden>
+      <div id="resList"></div>
+      <div class="row"><label>Baseline mood <select id="resBase"><option>even</option><option>happy</option><option>playful</option><option>affectionate</option><option>content</option><option>calm</option><option>curious</option><option>smug</option><option>tired</option><option>bored</option><option>lonely</option><option>sad</option><option>anxious</option><option>annoyed</option><option>angry</option></select></label>
+        <label>Volatility <input id="resVol" type="number" min="0.3" max="2" step="0.1" value="1"></label></div>
+      <div class="row"><button type="button" id="resApply">Apply the facts I kept</button></div>
+    </div></fieldset>
   <fieldset><legend>Developer mode</legend>
     <div id="devState"></div>
     <div class="row"><input type="password" id="devPw" placeholder="Password" autocomplete="off"><button type="button" id="devOn">Unlock</button><button type="button" id="devOff" hidden>Turn off</button></div>

@@ -256,6 +256,46 @@ $('persFile').onchange = async () => {
     await refreshPersonality(); $('persOut').textContent = `Uploaded for ${j.char}: ${j.summary}`;
   } catch (e) { $('persOut').textContent = `Upload failed: ${e.message}`; }
 };
+// ---- research review: every fact with its source and the exact quote, so nothing hallucinated gets in unseen ----
+const STATUS_TEXT = { verified: 'verified by 2+ sites', single: 'single source', player: 'from you' };
+function renderReport(r) {
+  const box = $('resReview'), list = $('resList'); list.textContent = '';
+  if (!r) { box.hidden = true; $('resDiscard').disabled = true; return; }
+  box.hidden = false; $('resDiscard').disabled = false;
+  const head = document.createElement('p'); head.textContent = `${r.char}: ${r.variant === 'canon' ? `canon (${r.franchise || 'player description'})` : r.variant.replace(/^fan:/, 'fan-made version: ')}${r.applied ? ' — applied' : ''}. ${r.items.length} facts found, ${r.skipped.length} sources skipped.`; list.append(head);
+  for (const cat of ['personality', 'speech', 'likes', 'dislikes', 'backstory', 'relationships', 'abilities', 'appearance', 'memory']) {
+    const items = r.items.filter((i) => i.category === cat); if (!items.length) continue;
+    const h = document.createElement('h5'); h.textContent = cat[0].toUpperCase() + cat.slice(1); list.append(h);
+    for (const i of items) {
+      const row = document.createElement('div'), cb = document.createElement('input'); cb.type = 'checkbox'; cb.dataset.id = i.id; cb.checked = r.applied ? (r.appliedIds ?? []).includes(i.id) : i.status !== 'single';
+      const lab = document.createElement('label'); lab.append(cb, ` ${i.claim} `); const badge = document.createElement('small'); badge.textContent = `[${STATUS_TEXT[i.status] ?? i.status}]`; lab.append(badge); row.append(lab);
+      const det = document.createElement('details'), sum = document.createElement('summary'); sum.textContent = `${i.sources.length} source${i.sources.length === 1 ? '' : 's'}`; det.append(sum);
+      for (const src of i.sources) { const p = document.createElement('div'); const q = document.createElement('q'); q.textContent = src.quote; p.append(q, ' — '); if (/^https?:/.test(src.url)) { const a = document.createElement('a'); a.href = src.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = src.domain; p.append(a); } else p.append(src.title || src.domain); det.append(p); }
+      row.append(det); list.append(row);
+    }
+  }
+  if (r.skipped.length) { const det = document.createElement('details'), sum = document.createElement('summary'); sum.textContent = `${r.skipped.length} sources skipped`; det.append(sum); for (const s of r.skipped) { const p = document.createElement('div'); p.textContent = `${s.url}: ${s.reason}`; det.append(p); } list.append(det); }
+}
+let resTimer = 0;
+async function refreshResearch() {
+  try {
+    const r = await api('/api/research'); renderReport(r.report);
+    const j = r.job; $('resStatus').textContent = j ? (j.error ? `Research failed: ${j.error}` : j.done ? 'Research ready: check each fact, then apply.' : `Researching… ${j.step}`) : '';
+    clearTimeout(resTimer); if (j && !j.done) resTimer = setTimeout(refreshResearch, 1500);
+  } catch { /* settings page only */ }
+}
+$('resGo').onclick = async () => {
+  const fan = [$('resFanLabel'), $('resFanDesc'), $('resFanLink'), $('resFanWhere')].some((e) => e.value.trim()) ? { label: $('resFanLabel').value, description: $('resFanDesc').value, link: $('resFanLink').value, where: $('resFanWhere').value } : null;
+  try { const r = await api('/api/research', { hint: $('resHint').value, fan }); $('resStatus').textContent = r.message ?? 'Researching…'; if (r.started) refreshResearch(); }
+  catch (e) { $('resStatus').textContent = `Could not start: ${e.message}`; }
+};
+$('resApply').onclick = async () => {
+  const ids = [...$('resList').querySelectorAll('input[type=checkbox]:checked')].map((c) => c.dataset.id);
+  try { const r = await api('/api/research/apply', { ids, baseline: $('resBase').value, volatility: Number($('resVol').value) }); $('resStatus').textContent = `Applied ${r.facts} facts from ${r.sources} sources.`; await refreshPersonality(); await refreshResearch(); }
+  catch (e) { $('resStatus').textContent = `Apply failed: ${e.message}`; }
+};
+$('resDiscard').onclick = async () => { if (!confirm('Discard this research?')) return; await fetch('/api/research', { method: 'DELETE', headers: { 'X-Companion': '1' } }); await refreshResearch(); };
+refreshResearch();
 $('persDel').onclick = async () => {
   if (!confirm('Remove the uploaded personality for this character?')) return;
   await fetch('/api/personality', { method: 'DELETE', headers: { 'X-Companion': '1' } }); await refreshPersonality();
