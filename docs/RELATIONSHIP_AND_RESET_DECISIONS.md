@@ -77,3 +77,9 @@ Recovery rates, compliment penalties, animation sequencing, speed stacking, and 
 - "Let's roleplay" alone makes the character ask whether the player has a story idea or wants her to suggest one.
 - When a roleplay is stopped it is kept as the last one (story plus a short log of the exchanges). Starting a roleplay later makes the character ask: continue the last one or restart? Giving a new story up front ("let's roleplay: ...") just starts it; "continue the roleplay" goes straight back. Cancelling a setup keeps the earlier story.
 - A recap can be asked for at any time ("recap", "catch me up", "where are we"): in a roleplay, while choosing between continue and restart, or while stopped (mention the roleplay or story). The character steps out of the scene, summarises, and asks whether to carry on. Recap messages never move the relationship either.
+
+## Normal chat style (20 Dec 2026)
+- Normal chat is conversational, not an assistant: statements first, her own takes and stories, no "how can I help" / "what do you want to talk about" / "anything else?", no unprompted offers of help. A question only when she is truly curious, and never right after one: if either of her last two replies ended in a question, a trailing question is cut (a reply that is only a question is kept).
+- Enforced twice: a prompt (`CONVERSATION STYLE`) and a check on the reply (`desktop/shared/chatstyle.js`, `ChatStyle.kt`), because small local models ignore prompts.
+- Roleplay setup, proposals, recaps and the story itself are exempt: they may ask what they need to.
+- There is no message limit: nothing counts or caps messages. Only the model's own context window bounds what she sees at once (history is kept in full on disk).

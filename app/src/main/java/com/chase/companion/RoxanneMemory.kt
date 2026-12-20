@@ -30,7 +30,7 @@ internal object RoxanneMemory {
 
     /** Extracts model-written tags, saves them, and returns the reply without the tags. */
     fun process(c: Context, name: String, raw: String): String {
-        val suppress = Roleplay.suppressMemory(c); val reply = Roleplay.afterReply(c, raw) // roleplay notes go to the shared memory; story events are never real memories
+        val suppress = Roleplay.suppressMemory(c); val reply = ChatStyle.tidy(c, Roleplay.afterReply(c, raw)) // roleplay notes go to the shared memory; story events are never real memories
         if (suppress || !isRoxanne(name)) return reply
         if (!OwnerAuth.isOwner(c)) return reply.replace(tag, "").replace(Regex("[ \\t]+\\n"), "\n").trim().ifEmpty { reply.trim() } // only the owner's Roxanne keeps memory
         val notes = tag.findAll(reply).map { it.groupValues[1].trim().replace(Regex("\\s+"), " ") }.distinct().take(3).toList()
