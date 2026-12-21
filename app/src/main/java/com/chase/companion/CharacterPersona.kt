@@ -1,7 +1,7 @@
 package com.chase.companion
 import android.content.Context
 internal object CharacterPersona {
-    fun prompt(c: Context,name: String): String = base(c, name) + Mood.prompt(c, name) + Roleplay.promptFor(c) + ChatStyle.prompt(c)
+    fun prompt(c: Context,name: String): String = base(c, name) + Mood.prompt(c, name) + Research.promptFor(c) + Roleplay.promptFor(c) + ChatStyle.prompt(c)
     private fun base(c: Context,name: String): String {
         Personality.get(c, name)?.let { up -> return buildString { // an uploaded personality replaces the bundled one; Roxanne keeps her memory
             append(up.persona)

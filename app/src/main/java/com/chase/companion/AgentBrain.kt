@@ -45,10 +45,17 @@ internal object AgentBrain {
             return JSONObject(txt) } finally { h.disconnect() }
     }
 
+    /** One plain completion on the phone model (no tools, no history). Blocking: call from a worker thread. */
+    fun complete(c: Context, system: String, user: String): String {
+        val msgs = org.json.JSONArray().put(JSONObject().put("role", "system").put("content", system)).put(JSONObject().put("role", "user").put("content", user))
+        val r = post(c, JSONObject().put("model", model(c)).put("messages", msgs).put("temperature", 0.1))
+        return r.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content").orEmpty().replace(Regex("<think>[\\s\\S]*?</think>"), "").trim()
+    }
+
     /** Blocking. Call from a worker thread. Saves both messages to the synced history. */
     fun reply(c: Context, user: String, approve: PhoneTools.Approver = PhoneTools.Approver { _, _ -> false }, onTool: (String) -> Unit = {}): String {
         val rpFrozen = Roleplay.observe(c, user)
-        if (AgentSync.activeAgent(c) == null) Mood.observe(c, "Roxanne", user, rpFrozen)
+        if (AgentSync.activeAgent(c) == null) { Mood.observe(c, "Roxanne", user, rpFrozen); if (!rpFrozen) Research.observe(c, "Roxanne", user) }
         val agent = AgentSync.activeAgent(c); val tools = definitions(c, agent)
         val names = (0 until tools.length()).map { tools.getJSONObject(it).getJSONObject("function").getString("name") }
         val msgs = JSONArray().put(JSONObject().put("role", "system").put("content", systemPrompt(c, agent, names)))

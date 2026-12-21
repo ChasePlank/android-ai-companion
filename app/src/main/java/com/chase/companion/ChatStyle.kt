@@ -14,7 +14,7 @@ internal object ChatStyle {
     private val complaint = Regex("\\b(?:i(?:'ve| have)?\\s+(?:(?:just|already)\\s+(?:answered|told you|said|mentioned)|answered (?:that|it|this)|told you (?:that|already))|you(?:'ve| have)?\\s+already\\s+(?:asked|said|told)|(?:stop|quit)\\s+(?:asking|repeating)|you(?:'re| are)\\s+(?:repeating|looping)|same question|asked (?:me )?that (?:already|before))\\b", RegexOption.IGNORE_CASE)
     private val fallbacks = listOf("Right, you already told me. Got it.", "Okay, noted. I will stop going in circles.", "Yep, you said that. Moving on.")
     private fun words(t: String): Set<String> = t.lowercase().replace(Regex("[^a-z0-9' ]+"), " ").split(Regex("\\s+")).filter { it.length > 2 && it !in stop }.toSet()
-    private fun similarity(a: String, b: String): Double { val x = words(a); val y = words(b); if (x.isEmpty() || y.isEmpty()) return 0.0; val n = x.count { it in y }; return n.toDouble() / (x.size + y.size - n) }
+    internal fun similarity(a: String, b: String): Double { val x = words(a); val y = words(b); if (x.isEmpty() || y.isEmpty()) return 0.0; val n = x.count { it in y }; return n.toDouble() / (x.size + y.size - n) }
     private fun questionsIn(t: String): List<String> = sentence.findAll(t).map { it.value.trim() }.filter { it.isNotEmpty() && asks(it) }.toList()
 
     /** Her last four replies, oldest first, kept on the device. */

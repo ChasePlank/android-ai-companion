@@ -105,6 +105,9 @@ class AgentSettingsActivity : Activity() {
         val charBtn = Button(this).apply { text = "Character: $persChar (tap to change)"; setOnClickListener { val all = listOf("Roxanne", "Fexa", "Loona"); persChar = all[(all.indexOf(persChar) + 1) % all.size]; text = "Character: $persChar (tap to change)"; persShow() } }
         p.addView(charBtn)
         button("Upload a personality file") { pendingPersChar = persChar; startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 13) }
+        button("Research this character from the web") { startActivity(Intent(this, ResearchActivity::class.java).putExtra("char", persChar)) }
+        field("Google search key (optional; DuckDuckGo is used without it)", AgentBrain.prefs(this).getString("googleKey", "").orEmpty(), true) { AgentBrain.prefs(this).edit().putString("googleKey", it.trim()).apply() }
+        field("Google search engine ID (optional)", AgentBrain.prefs(this).getString("googleCx", "").orEmpty()) { AgentBrain.prefs(this).edit().putString("googleCx", it.trim()).apply() }
         button("Remove the uploaded personality") { Personality.delete(this, persChar); persShow() }
         persOut.also { persOutView = it }; persShow()
         note("Moods shift with how you talk, long silences and the time of day, and settle back to her baseline. They never change the relationship, and they pause during roleplay.")

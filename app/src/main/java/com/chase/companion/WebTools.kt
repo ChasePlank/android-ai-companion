@@ -64,6 +64,21 @@ internal object WebTools {
         return h
     }
 
+    /** Search results as a list. Uses Google Programmable Search when a key and engine ID are given, otherwise DuckDuckGo. */
+    fun searchHits(query: String, googleKey: String = "", googleCx: String = ""): List<Hit> {
+        val q = query.trim().take(300); require(q.isNotEmpty()) { "Give a search query" }
+        if (googleKey.isNotEmpty() && googleCx.isNotEmpty()) {
+            val h = open("https://www.googleapis.com/customsearch/v1?key=" + URLEncoder.encode(googleKey, "UTF-8") + "&cx=" + URLEncoder.encode(googleCx, "UTF-8") + "&q=" + URLEncoder.encode(q, "UTF-8") + "&num=8")
+            try {
+                require(h.responseCode in 200..299) { "Google search answered ${h.responseCode}" }
+                val items = org.json.JSONObject(h.inputStream.bufferedReader().use { it.readText() }).optJSONArray("items") ?: return emptyList()
+                return (0 until items.length()).map { items.getJSONObject(it) }.map { Hit(it.optString("title"), it.optString("link"), it.optString("snippet")) }
+            } finally { h.disconnect() }
+        }
+        val h = open("https://html.duckduckgo.com/html/", "POST", "q=" + URLEncoder.encode(q, "UTF-8"))
+        try { require(h.responseCode in 200..299) { "Search answered ${h.responseCode}" }; return parse(h.inputStream.bufferedReader().use { it.readText() }) } finally { h.disconnect() }
+    }
+
     fun search(query: String): String {
         val q = query.trim().take(300); require(q.isNotEmpty()) { "Give a search query" }
         val h = open("https://html.duckduckgo.com/html/", "POST", "q=" + URLEncoder.encode(q, "UTF-8"))
