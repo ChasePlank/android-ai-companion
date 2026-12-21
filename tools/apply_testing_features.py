@@ -47,7 +47,7 @@ a = s.index('    private fun submit(raw: String) {')
 b = s.index('    private fun checkUpdates()', a)
 s = s[:a] + '''    private fun submit(raw: String) {
         val prompt = raw.trim(); if (prompt.isEmpty() || busy || historyError != null) return
-        check(prompt.length <= 1000) { "Local test messages are limited to 1000 characters." }
+        check(prompt.length <= 4000) { "Messages are limited to 4000 characters." }
         stopSpeech(); val ticket = ++request; busy = true
         val turns = (0 until history.length()).map { history.getJSONObject(it) }.map { it.optString("role") to it.optString("content") }
         history.put(JSONObject().put("role", "user").put("content", prompt).put("time", System.currentTimeMillis())); writeHistory(); renderPage()
@@ -79,6 +79,12 @@ q = J / 'OfflineAi.kt'
 o = q.read_text(); anchor = '    fun show(a: Activity) {'
 assert o.count(anchor) == 1
 q.write_text(o.replace(anchor, r'''    fun cancelChat() { if (busy.get()) stop() }
+    /** The whole chat stays saved and visible; only the newest turns that fit the model's 4096-token window are sent. */
+    private fun fitTurns(turns: List<Pair<String, String>>, budget: Int): List<Pair<String, String>> {
+        var used = 0; val out = ArrayList<Pair<String, String>>()
+        for (t in turns.asReversed()) { val n = t.second.length + 24; if (used + n > budget) break; used += n; out.add(0, t) }
+        return out
+    }
     fun chat(a: Activity, name: String, text: String, turns: List<Pair<String, String>>, phase: (String) -> Unit, done: (String?, String?) -> Unit) {
         if (nativeError != null) { done(null, nativeError); return }
         if (!busy.compareAndSet(false, true)) { done(null, "Local inference is busy."); return }
@@ -86,16 +92,18 @@ q.write_text(o.replace(anchor, r'''    fun cancelChat() { if (busy.get()) stop()
         worker.execute {
             try {
                 val model = prepare(a) { note -> a.runOnUiThread { phase(note) } }
+                val reserve = CharacterPersona.size(a, name)
+                val window = fitTurns(turns, 9500 - reserve - text.length)
                 val prompt = buildString {
                     append("<|im_start|>system\nYou are ").append(content(name)).append(", a personal companion. Be concise and honest. Never claim phone actions you cannot perform.<|im_end|>\n")
-                    turns.forEach { (role, value) -> if (role == "user" || role == "assistant") append("<|im_start|>").append(role).append("\n").append(content(value)).append("<|im_end|>\n") }
+                    window.forEach { (role, value) -> if (role == "user" || role == "assistant") append("<|im_start|>").append(role).append("\n").append(content(value)).append("<|im_end|>\n") }
                     append("<|im_start|>user\n").append(content(text)).append("\n/no_think<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n")
                 }
                 val bytes = ByteArrayOutputStream()
                 runNative(model.absolutePath, prompt.toByteArray(Charsets.UTF_8), (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4), object : Sink { override fun phase(text: String) { a.runOnUiThread { phase(text) } }; override fun chunk(chunk: ByteArray) { bytes.write(chunk) } })
                 check(!cancelled) { "Cancelled" }; val answer = bytes.toString(Charsets.UTF_8.name()).trim(); check(answer.isNotEmpty()) { "Empty reply" }
                 a.runOnUiThread { done(answer, null) }
-            } catch (e: Exception) { a.runOnUiThread { done(null, "Local inference failed: ${e.message}. History is not silently shortened. Clear history or shorten the message if context is full.") } } finally { busy.set(false) }
+            } catch (e: Exception) { a.runOnUiThread { done(null, "Local inference failed: ${e.message}. Your full chat is still saved; only the newest part is sent to the model. Try a shorter message.") } } finally { busy.set(false) }
         }
     }
 ''' + anchor, 1))

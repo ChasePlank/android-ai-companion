@@ -247,7 +247,8 @@ class AlongsideActivity : Activity() {
         if (busy) panel.addView(ThinkingBubble.create(this, names[character], ink, card), LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(4), dp(4), dp(28), dp(4)) })
         val input = EditText(this).apply { hint = "Message ${names[character]}"; setTextColor(ink); setHintTextColor(ink); maxLines = 4; isEnabled = !busy && historyError == null }; panel.addView(input)
         button(panel, if (busy) "Waiting for local reply…" else "Send") { submit(input.text.toString()) }.isEnabled = !busy && historyError == null
-        button(panel, "Stop response / speech") { stopRequest(); renderPage() }; scroll.post { if (alive && page == "Chat") scroll.fullScroll(View.FOCUS_DOWN) }
+        button(panel, "Stop response / speech") { stopRequest(); renderPage() }
+        button(panel, "Clear ${names[character]}'s chat (memories are kept)") { confirm("Clear your chat with ${names[character]} on every synced device? What ${names[character]} remembers about you is kept.") { stopRequest(); history = JSONArray(); historyError = null; writeHistory(); renderPage(); status.text = "Chat cleared; memories kept." } }; scroll.post { if (alive && page == "Chat") scroll.fullScroll(View.FOCUS_DOWN) }
     }
     private fun stopSpeech() { speaking = false; utterance = null; tts?.stop() }
     private fun speak(text: String) { stopSpeech(); if (!speechEnabled()) return; if (!voiceReady) { status.text = "Text is available; Android speech is not ready."; return }; val id = "alongside-${++speechSerial}"; utterance = id; val params = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, appPrefs.getFloat(per("volume"), 1f)) }; if (tts?.speak(text, TextToSpeech.QUEUE_FLUSH, params, id) == TextToSpeech.ERROR) stopSpeech() }

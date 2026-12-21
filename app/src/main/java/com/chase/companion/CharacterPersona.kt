@@ -2,6 +2,8 @@ package com.chase.companion
 import android.content.Context
 internal object CharacterPersona {
     fun prompt(c: Context,name: String): String = base(c, name) + Mood.prompt(c, name) + Research.promptFor(c) + Roleplay.promptFor(c) + ChatStyle.prompt(c)
+    /** Rough size of the full system prompt without consuming one-time notes (used to size how much chat fits in the model window). */
+    fun size(c: Context, name: String): Int = try { base(c, name).length + 2500 } catch (e: Exception) { 4500 }
     private fun base(c: Context,name: String): String {
         Personality.get(c, name)?.let { up -> return buildString { // an uploaded personality replaces the bundled one; Roxanne keeps her memory
             append(up.persona)
