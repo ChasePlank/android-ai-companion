@@ -227,9 +227,20 @@ class AlongsideActivity : Activity() {
         button(panel, "Check for updates") { checkUpdates() }; button(panel, "GitHub · newest diagnostic APK") { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/ChasePlank/android-ai-companion/actions/workflows/android.yml"))) }
         details("Local server and diagnostics", "Chat uses http://127.0.0.1:12434/v1/chat/completions and the existing local model identifier. There is no cloud fallback. Speech uses your installed Android TTS engine. Update checks contact GitHub and can fail for private repositories; the browser link remains available. Installed: ${packageManager.getPackageInfo(packageName, 0).versionName}")
     }
+    private val liveHandler = android.os.Handler(android.os.Looper.getMainLooper()); private var liveTick = 0
+    private val liveRun = object : Runnable { override fun run() {
+        if (!alive || !resumed) return
+        try {
+            if (character >= 0 && historyError == null && !busy) { val n = ChatSync.merged(this@AlongsideActivity, names[character].removePrefix("naked "), history); if (n != null) { history = n; writeHistory(); if (page == "Chat") renderPage() } }
+            if (++liveTick % 8 == 0) AgentSync.syncNow(this@AlongsideActivity)
+        } catch (e: Exception) { }
+        liveHandler.postDelayed(this, 6000)
+    } }
+    private fun liveChat() { liveHandler.removeCallbacks(liveRun); liveHandler.postDelayed(liveRun, 1500) }
+    private fun liveStop() { liveHandler.removeCallbacks(liveRun) }
     private fun chatFile() = AtomicFile(File(filesDir, "chat-${files[character]}.json"))
     private fun readHistory() { try { val f = chatFile(); history = if (f.baseFile.exists()) JSONArray(f.openRead().bufferedReader().use { it.readText() }) else JSONArray() } catch (e: Exception) { historyError = "History could not be read; it will not be overwritten. ${e.message}"; history = JSONArray() } }
-    private fun writeHistory() { check(historyError == null) { historyError ?: "History unavailable" }; val f = chatFile(); val out = f.startWrite(); try { out.write(history.toString().toByteArray(Charsets.UTF_8)); f.finishWrite(out) } catch (e: Exception) { f.failWrite(out); throw e } }
+    private fun writeHistory() { check(historyError == null) { historyError ?: "History unavailable" }; ChatSync.mirror(this, names[character].removePrefix("naked "), history); val f = chatFile(); val out = f.startWrite(); try { out.write(history.toString().toByteArray(Charsets.UTF_8)); f.finishWrite(out) } catch (e: Exception) { f.failWrite(out); throw e } }
     private fun chatPage() {
         panel.addView(label("Chat · animation mode locked on", 18f)); speechToggle(); historyError?.let { panel.addView(label(it)) }
         for (i in 0 until history.length()) { val m = history.getJSONObject(i); val user = m.optString("role") == "user"; val bubble = label("${if (user) "You" else names[character]}: ${m.optString("content")}").apply { gravity = if (user) Gravity.END else Gravity.START; setTextIsSelectable(true); background = GradientDrawable().apply { setColor(card); cornerRadius = dp(12).toFloat() } }; panel.addView(bubble, LinearLayout.LayoutParams(-1, -2).apply { setMargins(if (user) dp(28) else dp(4), dp(4), if (user) dp(4) else dp(28), dp(4)) }) }
@@ -293,7 +304,7 @@ class AlongsideActivity : Activity() {
             val layout = MessageDigest.getInstance("SHA-256").digest(entities.keys.joinToString("|").toByteArray()).joinToString("") { "%02x".format(it.toInt() and 255) }; profileKey = "v1:${files[character]}:$digest:$layout"; profile = JSONObject(calibrationPrefs.getString(profileKey, "{}") ?: "{}"); seedRoxanne(); orientation = vector(profile.optJSONArray("orientation")); applyOrientation(); restoreNodes(); val rm = v.engine.renderableManager; entities.forEach { (key, entity) -> val instance = rm.getInstance(entity); if (instance != 0) rm.setLayerMask(instance, 255, if (section("hidden").optBoolean(key, false)) 0 else 1) }; brightness = appPrefs.getFloat(per("brightness"), if (character == 2) 4f else 1f); applyLighting(); loading = true; status.text = "Loading textures…"
         } } } catch (e: Exception) { runOnUiThread { if (alive && generation == ticket) status.text = "Load failed: ${e.message}" } } }.start()
     }
-    override fun onResume() { super.onResume(); resumed = true; Choreographer.getInstance().removeFrameCallback(frame); Choreographer.getInstance().postFrameCallback(frame) }
-    override fun onPause() { resumed = false; stopSpeech(); Choreographer.getInstance().removeFrameCallback(frame); super.onPause() }
+    override fun onResume() { super.onResume(); resumed = true; liveChat(); Choreographer.getInstance().removeFrameCallback(frame); Choreographer.getInstance().postFrameCallback(frame) }
+    override fun onPause() { resumed = false; liveStop(); stopSpeech(); Choreographer.getInstance().removeFrameCallback(frame); super.onPause() }
     override fun onDestroy() { alive = false; generation++; stopRequest(); worker.shutdownNow(); tts?.shutdown(); super.onDestroy() }
 }

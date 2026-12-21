@@ -156,17 +156,19 @@ export class Store {
   }
   /** Every agent-backed layout that can be synced to the phone (Roxanne, plus Loona when she has an agent). */
   syncLayouts() { const out = [this.agentLayout('Roxanne')]; const l = this.active('Loona'); if (l) out.push(this.agentLayout('Loona')); return out.filter((x, i, a) => a.findIndex((y) => y.key === x.key) === i); }
+  /** Roxanne's (or an imported agent's) chat lives with its memory (companion/<agent>/history); every other character's chat is chars/<slug>/history and syncs under companion/chats/<slug>/. */
+  historyRoot(char = this.char) { const l = this.agentLayout(char); return l.syncable ? l.root : this.#p('chars', charSlug(char)); }
   appendHistory(role, content, extra = {}) {
-    const { root } = this.agentLayout(); const ts = Date.now(); const d = new Date(ts);
+    const root = this.historyRoot(); const ts = Date.now(); const d = new Date(ts);
     const f = path.join(root, 'history', `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}.jsonl`);
     fs.mkdirSync(path.dirname(f), { recursive: true });
     fs.appendFileSync(f, JSON.stringify({ id: `${ts.toString(36)}-${Math.random().toString(36).slice(2, 8)}`, ts, role, content: String(content).slice(0, 8000), ...(extra.rel ? { rel: extra.rel } : {}) }) + '\n');
   }
   /** Last `n` chat messages across devices, oldest first. */
   recentHistory(n = 12, withMeta = false, char = this.char) {
-    const dir = path.join(this.agentLayout(char).root, 'history'); const rows = [];
+    const dir = path.join(this.historyRoot(char), 'history'); const rows = [];
     const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /^\d{4}-\d{2}\.jsonl$/.test(f)).sort().slice(-2) : [];
-    for (const f of files) for (const l of fs.readFileSync(path.join(dir, f), 'utf8').split('\n')) { try { const o = JSON.parse(l); if ((o.role === 'user' || o.role === 'assistant') && typeof o.content === 'string') rows.push(withMeta ? { role: o.role, content: o.content, rel: o.rel ?? null } : { role: o.role, content: o.content }); } catch { /* skip */ } }
+    for (const f of files) for (const l of fs.readFileSync(path.join(dir, f), 'utf8').split('\n')) { try { const o = JSON.parse(l); if ((o.role === 'user' || o.role === 'assistant') && typeof o.content === 'string') rows.push(withMeta ? { id: o.id, role: o.role, content: o.content, rel: o.rel ?? null } : { role: o.role, content: o.content }); } catch { /* skip */ } }
     return rows.slice(-n);
   }
 

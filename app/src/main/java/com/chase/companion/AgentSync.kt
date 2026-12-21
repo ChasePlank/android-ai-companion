@@ -103,6 +103,10 @@ internal object AgentSync {
                         files += r.files; pushed += r.pushed; pulled += r.pulled; conflicts += r.conflicts
                         if (a != null) prefs(app).edit().putStringSet("agents", (prefs(app).getStringSet("agents", emptySet())!! + a)).apply()
                     }
+                    // Chats for every other character, so a conversation matches on every device.
+                    val cr = ChatSync.chatsRoot(app); cr.mkdirs(); val cp = ChatSync.pattern; val cb = File(app.filesDir, "chars-syncbase")
+                    val chats = AgentSyncCore.syncAll(Disk(cr, cp), Disk(cb, cp), Gh(repo, t, "companion/chats/", cp), "phone", parse)
+                    files += chats.files; pushed += chats.pushed; pulled += chats.pulled; conflicts += chats.conflicts
                     // Node calibration is shared by every agent and both devices (newest edit wins).
                     try { CalibrationShare.export(app) } catch (e: Exception) { }
                     val sr = CalibrationShare.root(app); val sp = CalibrationShare.sharedPattern
@@ -116,6 +120,8 @@ internal object AgentSync {
         }
     }
 
+    /** Sync soon (used after a chat message is written). */
+    fun later(c: Context, delayMs: Long) { val app = c.applicationContext; main.post { schedule(app, delayMs) } }
     private var debounce: Runnable? = null
     private fun schedule(c: Context, delayMs: Long) { debounce?.let { main.removeCallbacks(it) }; debounce = Runnable { syncNow(c) }.also { main.postDelayed(it, delayMs) } }
 

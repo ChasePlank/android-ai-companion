@@ -63,3 +63,19 @@ test('calibration profiles are shared between devices, newest edit wins', async 
   assert.deepEqual(a.calibration('roxanne_wolf_security_breach.glb').defaults.Head_jnt_06, [0, 20, 0]);
   assert.ok(gh.files.has('companion/_shared/calibration/roxanne_wolf_security_breach.glb.json'));
 });
+
+test('every character\'s chat matches across devices, both directions, and Roxanne\'s still uses her own folder', async () => {
+  const gh = fakeGitHub(); const a = mk(), b = mk();
+  for (const s of [a, b]) s.saveSettings({ sync: { enabled: true, repo: 'o/r', auto: true } });
+  a.useCharacter('Fexa'); a.appendHistory('user', 'hi fexa'); await new Promise((r) => setTimeout(r, 5)); a.appendHistory('assistant', 'hey'); await new Promise((r) => setTimeout(r, 5));
+  a.useCharacter('Roxanne'); a.appendHistory('user', 'hi rox');
+  await runSync(a, { fetchImpl: gh.fetchImpl });
+  assert.ok([...gh.files.keys()].some((p) => /^companion\/chats\/fexa\/history\/\d{4}-\d{2}\.jsonl$/.test(p)));
+  assert.ok(![...gh.files.keys()].some((p) => p.startsWith('companion/chats/roxanne')));
+  await runSync(b, { fetchImpl: gh.fetchImpl });
+  assert.deepEqual(b.recentHistory(12, false, 'Fexa').map((m) => m.content), ['hi fexa', 'hey']);
+  assert.deepEqual(b.recentHistory(12, false, 'Roxanne').map((m) => m.content), ['hi rox']);
+  b.useCharacter('Fexa'); await new Promise((r) => setTimeout(r, 5)); b.appendHistory('user', 'from pc');
+  await runSync(b, { fetchImpl: gh.fetchImpl }); await runSync(a, { fetchImpl: gh.fetchImpl });
+  assert.deepEqual(a.recentHistory(12, false, 'Fexa').map((m) => m.content), ['hi fexa', 'hey', 'from pc']);
+});

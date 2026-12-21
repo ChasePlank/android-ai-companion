@@ -24,11 +24,17 @@ function tagRel(el, rel) {
 }
 function paintRel(rel, who) { const b = $('relBar'); if (!rel) { b.hidden = true; return; } b.hidden = false; b.textContent = `Developer: ${rel.name ?? who} · ${rel.level} · ${Math.round(rel.score)} points`; }
 /** Each character keeps its own conversation: switching characters shows only what was said with that character. */
+let histSig = '';
 async function loadHistory() {
-  const j = await api('/api/history'); log.textContent = '';
+  const j = await api('/api/history'); log.textContent = ''; histSig = j.sig ?? '';
   for (const m of j.messages) add(m.role === 'user' ? 'user' : 'bot', m.content, m.rel);
   paintRel(j.rel, j.character);
 }
+// Chats sync across devices: while idle, look for messages that arrived from another device and repaint when there are some.
+setInterval(async () => {
+  if (busy || document.hidden) return;
+  try { const j = await api('/api/history'); if (j.sig && j.sig !== histSig && !busy) await loadHistory(); } catch { /* offline */ }
+}, 6000);
 let poll = null;
 function setBusy(b) {
   busy = b; $('send').disabled = b; $('stop').hidden = !b; $('state').textContent = b ? 'thinking…' : '';

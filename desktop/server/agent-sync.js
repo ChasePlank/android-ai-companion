@@ -7,6 +7,8 @@ import path from 'node:path';
 import { GitHubRemote, syncAll } from './sync.js';
 
 const MAX_FILE = 1_000_000;
+// Every other character's chat: chars/<slug>/history/<yyyy-mm>.jsonl <-> companion/chats/<slug>/history/<yyyy-mm>.jsonl
+const CHATS = /^(?!roxanne\/)[a-z0-9][a-z0-9-]*\/history\/\d{4}-\d{2}\.jsonl$/;
 const SHARED = /^calibration\/[A-Za-z0-9._%-]+\.json$/;
 const PATTERNS = { builtin: /^(memory\.md|history\/\d{4}-\d{2}\.jsonl)$/, imported: /^(blocks\/[A-Za-z0-9_-][A-Za-z0-9._-]*\.md|history\/\d{4}-\d{2}\.jsonl)$/ };
 
@@ -40,6 +42,12 @@ export async function runSync(store, { fetchImpl = fetch, device = 'desktop' } =
     const r = await syncAll({ local: diskAdapter(root, pattern), bases: diskAdapter(path.join(root, '.syncbase'), pattern), remote, device });
     for (const k of Object.keys(res)) res[k] += r[k] ?? 0;
   }
+  // Chats for every character other than Roxanne (she syncs with her memory above), so a conversation matches on every device.
+  const dataRoot0 = store.dataDir(); const chatsRoot = path.join(dataRoot0, 'chars');
+  const chats = new GitHubRemote({ repo: s.repo, token, prefix: 'companion/chats/', fetchImpl });
+  const cl = chats.list.bind(chats); chats.list = async () => (await cl()).filter((p) => CHATS.test(p));
+  const ch = await syncAll({ local: diskAdapter(chatsRoot, CHATS), bases: diskAdapter(path.join(dataRoot0, '.syncbase-chats'), CHATS), remote: chats, device });
+  for (const k of Object.keys(res)) res[k] += ch[k] ?? 0;
   // Node calibration is shared by every agent and both devices: one file per model, newest edit wins.
   const dataRoot = store.dataDir();
   const shared = new GitHubRemote({ repo: s.repo, token, prefix: 'companion/_shared/', fetchImpl });

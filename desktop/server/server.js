@@ -119,7 +119,7 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
   async function sync() {
     if (state.sync.running) return state.sync;
     state.sync.running = true;
-    try { state.sync.last = await runSync(store, { fetchImpl }); state.sync.error = null; state.hist.clear(); }
+    try { state.sync.last = await runSync(store, { fetchImpl }); state.sync.error = null; if (state.sync.last.pulled > 0) state.hist.clear(); state.sync.at = Date.now(); }
     catch (e) { state.sync.error = String(e.message ?? e).replace(/(ghp_|github_pat_)\w+/g, '***'); }
     finally { state.sync.running = false; }
     return state.sync;
@@ -127,6 +127,8 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
   let syncTimer = null;
   const autoSync = () => { const s = store.settings().sync; if (!s?.enabled || !s.auto) return; clearTimeout(syncTimer); syncTimer = setTimeout(sync, 4000); syncTimer.unref?.(); };
 
+  /** Called whenever a chat window polls: keeps the conversation matching the other devices without hammering GitHub (at most one background sync per 45 s). */
+  const liveSync = () => { const s = store.settings().sync; if (!s?.enabled || !s.auto || state.sync.running || Date.now() - (state.sync.at ?? 0) < 45000) return; state.sync.at = Date.now(); sync(); };
   const effectiveSettings = () => store.settings();
 
   async function turn(message) {
@@ -403,9 +405,9 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
         }
         if (url.pathname === '/api/chat/clear' && req.method === 'POST') { state.hist.delete(charName()); state.lettaPrimed = false; return json(res, 200, { ok: true }); }
         if (url.pathname === '/api/history' && req.method === 'GET') {
-          const { name } = enter(); const dev = !!store.settings().dev?.enabled; const rows = store.recentHistory(40, true);
+          liveSync(); const { name } = enter(); const dev = !!store.settings().dev?.enabled; const rows = store.recentHistory(40, true);
           const m = activeModel(); const relName = m?.builtin ? (m.variantOf ?? CHARACTERS.find((c) => c.file === m.file)?.name) : null;
-          return json(res, 200, { character: name, messages: rows.map((r) => ({ role: r.role, content: r.content, ...(dev && r.rel ? { rel: r.rel } : {}) })), ...(dev && relName ? { rel: relInfo(relName) } : {}) });
+          return json(res, 200, { character: name, sig: `${rows.length}:${rows.at(-1)?.id ?? ''}`, messages: rows.map((r) => ({ role: r.role, content: r.content, ...(dev && r.rel ? { rel: r.rel } : {}) })), ...(dev && relName ? { rel: relInfo(relName) } : {}) });
         }
         if (url.pathname === '/api/chat/stop' && req.method === 'POST') { approvals.denyAll(); current?.abort(); return json(res, 200, { ok: true }); }
         if (url.pathname === '/api/sync' && req.method === 'GET') return json(res, 200, state.sync);
