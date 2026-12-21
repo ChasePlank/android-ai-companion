@@ -23,8 +23,8 @@ internal object AgentSync {
     private val main = Handler(Looper.getMainLooper())
     private var observer: FileObserver? = null
     @Volatile var status = "Not synced yet"
-    private val builtin = Regex("^(memory\\.md|history/\\d{4}-\\d{2}\\.jsonl)$")
-    private val imported = Regex("^(blocks/[A-Za-z0-9_-][A-Za-z0-9._-]*\\.md|history/\\d{4}-\\d{2}\\.jsonl)$")
+    private val builtin = Regex("^(memory\\.md|cleared\\.json|history/\\d{4}-\\d{2}\\.jsonl)$")
+    private val imported = Regex("^(blocks/[A-Za-z0-9_-][A-Za-z0-9._-]*\\.md|cleared\\.json|history/\\d{4}-\\d{2}\\.jsonl)$")
     private val slug = Regex("^[A-Za-z0-9_-][A-Za-z0-9._-]{0,60}$")
 
     fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -40,7 +40,7 @@ internal object AgentSync {
         try { val o = JSONObject(raw); Pair(if (o.has("id")) o.get("id").toString() else "", o.optDouble("ts", 0.0).let { if (it.isNaN()) 0.0 else it }) } catch (e: Exception) { null }
     }
 
-    private class Disk(val root: File, val pattern: Regex) : AgentSyncCore.Files {
+    internal class Disk(val root: File, val pattern: Regex) : AgentSyncCore.Files {
         private fun f(p: String): File { require(pattern.matches(p)) { "Refusing path $p" }; return File(root, p) }
         override fun list(): List<String> = root.walkTopDown().filter { it.isFile }.map { it.relativeTo(root).path.replace(File.separatorChar, '/') }.filter { pattern.matches(it) }.toList()
         override fun read(path: String): String? = try { f(path).takeIf { it.isFile }?.readText() } catch (e: Exception) { null }
@@ -99,13 +99,13 @@ internal object AgentSync {
                     val agents = listOf<String?>(null) + (prefs(app).getStringSet("agents", emptySet())!!.filter { slug.matches(it) } + remoteAgents(repo, t)).distinct()
                     for (a in agents) {
                         val key = a ?: "roxanne"; val pat = if (a == null) builtin else imported; val root = agentRoot(app, a)
-                        val r = AgentSyncCore.syncAll(Disk(root, pat), Disk(File(root, ".syncbase"), pat), Gh(repo, t, "companion/$key/", pat), "phone", parse)
+                        val dk = Disk(root, pat); val r = AgentSyncCore.syncAll(dk, Disk(File(root, ".syncbase"), pat), Gh(repo, t, "companion/$key/", pat), "phone", parse, 3) { p -> ChatSync.clearedAt(dk, p) }
                         files += r.files; pushed += r.pushed; pulled += r.pulled; conflicts += r.conflicts
                         if (a != null) prefs(app).edit().putStringSet("agents", (prefs(app).getStringSet("agents", emptySet())!! + a)).apply()
                     }
                     // Chats for every other character, so a conversation matches on every device.
                     val cr = ChatSync.chatsRoot(app); cr.mkdirs(); val cp = ChatSync.pattern; val cb = File(app.filesDir, "chars-syncbase")
-                    val chats = AgentSyncCore.syncAll(Disk(cr, cp), Disk(cb, cp), Gh(repo, t, "companion/chats/", cp), "phone", parse)
+                    val ck = Disk(cr, cp); val chats = AgentSyncCore.syncAll(ck, Disk(cb, cp), Gh(repo, t, "companion/chats/", cp), "phone", parse, 3) { p -> ChatSync.clearedAt(ck, p) }
                     files += chats.files; pushed += chats.pushed; pulled += chats.pulled; conflicts += chats.conflicts
                     // Node calibration is shared by every agent and both devices (newest edit wins).
                     try { CalibrationShare.export(app) } catch (e: Exception) { }

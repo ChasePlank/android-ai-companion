@@ -81,6 +81,10 @@ export function mergeJsonl(aText, bText) {
   return rows.length ? rows.map((r) => r.raw).join('\n') + '\n' : '';
 }
 
+/** Removes JSONL rows whose ts is at or before `cut`. */
+export function dropOld(text, cut) {
+  return lines(text).filter((l) => { try { return !(Number(JSON.parse(l)?.ts) <= cut); } catch { return true; } }).map((l) => l + '\n').join('');
+}
 const stamp = (t) => { const m = /"updatedAt"\s*:\s*(\d+)/.exec(t ?? ''); return m ? Number(m[1]) : 0; };
 /** Whole-file "newest edit wins" for small JSON files such as calibration profiles (they carry updatedAt). Ties keep the remote copy. */
 export function newestWins(local, remote) { return { text: stamp(local) > stamp(remote) ? local : remote, conflicts: 0 }; }
@@ -136,7 +140,7 @@ export class GitHubRemote {
  * `bases` = { read(p), write(p, text) } holding the last-synced copies, `remote` = GitHubRemote-like.
  * Returns { pulled, pushed, merged, conflicts, files }.
  */
-export async function syncAll({ local, bases, remote, device = 'device', tries = 3 }) {
+export async function syncAll({ local, bases, remote, device = 'device', tries = 3, cutoff = null }) {
   const remotePaths = await remote.list();
   const paths = [...new Set([...local.list(), ...remotePaths])].sort();
   const res = { pulled: 0, pushed: 0, merged: 0, conflicts: 0, files: paths.length };
@@ -145,7 +149,9 @@ export async function syncAll({ local, bases, remote, device = 'device', tries =
     for (let attempt = 0; ; attempt++) {
       const rem = remotePaths.includes(p) || attempt > 0 ? await remote.get(p) : null;
       const loc = local.read(p), base = bases.read(p);
-      const { text, conflicts } = resolve({ base, local: loc, remote: rem, jsonl, newest: p.endsWith('.json') });
+      // A cleared chat drops every message at or before the clear time, on both sides, so old rows can't come back through the merge.
+      const cut = jsonl && cutoff ? cutoff(p) : 0; const f = (t) => (t != null && cut ? dropOld(t, cut) : t);
+      const { text, conflicts } = resolve({ base, local: f(loc), remote: f(rem), jsonl, newest: p.endsWith('.json') });
       if (text == null) break;
       try {
         if (text !== rem) await remote.put(p, text, `sync ${p} from ${device}`);

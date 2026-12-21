@@ -12,14 +12,30 @@ import java.io.File
  *   everyone else:   filesDir/chars/<slug>/history/<yyyy-mm>.jsonl <->  companion/chats/<slug>/history/...
  */
 internal object ChatSync {
-    val pattern = Regex("^(?!roxanne/)[a-z0-9][a-z0-9-]*/history/\\d{4}-\\d{2}\\.jsonl$")
+    val pattern = Regex("^(?!roxanne/)[a-z0-9][a-z0-9-]*/(cleared\\.json|history/\\d{4}-\\d{2}\\.jsonl)$")
     private val month = Regex("^\\d{4}-\\d{2}\\.jsonl$")
 
     fun slug(name: String) = name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(60).ifEmpty { "character" }
     fun chatsRoot(c: Context) = File(c.filesDir, "chars")
     private fun dir(c: Context, name: String): File =
         if (slug(name) == "roxanne") File(AgentSync.agentRoot(c, AgentSync.activeAgent(c)), "history") else File(File(chatsRoot(c), slug(name)), "history")
-    private fun prefs(c: Context) = c.getSharedPreferences("chat_sync", Context.MODE_PRIVATE)
+    private fun root(c: Context, name: String) = dir(c, name).parentFile!!
+
+    /** When this chat was last cleared on any device (cleared.json beside the history folder); 0 if never. */
+    fun clearedAt(files: AgentSyncCore.Files, p: String): Long {
+        val m = Regex("^(.*?)history/[^/]+$").find(p) ?: return 0L
+        return try { JSONObject(files.read(m.groupValues[1] + "cleared.json") ?: return 0L).optLong("clearedAt", 0L) } catch (e: Exception) { 0L }
+    }
+    private fun markerTime(c: Context, name: String): Long = try { JSONObject(File(root(c, name), "cleared.json").readText()).optLong("clearedAt", 0L) } catch (e: Exception) { 0L }
+
+    /** Clears this chat on every synced device: wipes the local synced history and leaves a marker that other devices apply. */
+    fun clear(c: Context, name: String) {
+        try {
+            val now = System.currentTimeMillis(); dir(c, name).deleteRecursively(); root(c, name).mkdirs()
+            File(root(c, name), "cleared.json").writeText(JSONObject().put("clearedAt", now).put("updatedAt", now).toString())
+            AgentSync.later(c, 3000)
+        } catch (e: Exception) { }
+    }
 
     private fun idOf(m: JSONObject): String {
         m.optString("id").takeIf { it.isNotEmpty() }?.let { return it }
@@ -42,7 +58,7 @@ internal object ChatSync {
     /** Writes any local message the synced history doesn't have yet. Also remembers when the chat was cleared on this device. */
     fun mirror(c: Context, name: String, history: JSONArray) {
         try {
-            if (history.length() == 0) { prefs(c).edit().putLong("cleared_" + slug(name), System.currentTimeMillis()).apply(); return }
+            if (history.length() == 0) { clear(c, name); return }
             val d = dir(c, name); d.mkdirs(); val have = rows(d).map { it.get("id").toString() }.toHashSet(); var added = false
             for (i in 0 until history.length()) {
                 val m = history.getJSONObject(i); val role = m.optString("role"); val text = m.optString("content")
@@ -58,11 +74,13 @@ internal object ChatSync {
     /** The local chat plus anything other devices wrote, oldest first; null when nothing new arrived. */
     fun merged(c: Context, name: String, history: JSONArray): JSONArray? {
         try {
-            val cleared = prefs(c).getLong("cleared_" + slug(name), 0L)
-            val have = HashSet<String>(); for (i in 0 until history.length()) have.add(idOf(history.getJSONObject(i)))
-            val fresh = rows(dir(c, name)).takeLast(500).filter { it.optLong("ts") > cleared && !have.contains(it.get("id").toString()) }
-            if (fresh.isEmpty()) return null
+            val cleared = markerTime(c, name)
             val all = ArrayList<JSONObject>(); for (i in 0 until history.length()) all.add(history.getJSONObject(i))
+            val kept = all.filter { cleared <= 0 || it.optLong("time", 0L) > cleared }; val dropped = kept.size != all.size
+            val have = HashSet<String>(); kept.forEach { have.add(idOf(it)) }
+            val fresh = rows(dir(c, name)).takeLast(500).filter { it.optLong("ts") > cleared && !have.contains(it.get("id").toString()) }
+            if (fresh.isEmpty() && !dropped) return null
+            all.clear(); all.addAll(kept)
             for (o in fresh) all.add(JSONObject().put("role", o.getString("role")).put("content", o.getString("content")).put("time", o.optLong("ts")).put("id", o.get("id").toString()))
             val out = JSONArray(); all.sortedBy { it.optLong("time", 0L) }.forEach { out.put(it) }; return out
         } catch (e: Exception) { return null }

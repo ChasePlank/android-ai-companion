@@ -154,7 +154,9 @@ object AgentSyncCore {
 
     class Report(var pulled: Int = 0, var pushed: Int = 0, var merged: Int = 0, var conflicts: Int = 0, var files: Int = 0)
 
-    fun syncAll(local: Files, bases: Files, remote: Remote, device: String, parse: (String) -> Pair<String, Double>?, tries: Int = 3): Report {
+    /** Removes JSONL rows whose ts is at or before [cut] (a cleared chat must not come back through the merge). */
+    fun dropOld(text: String, cut: Long): String = text.split("\n").filter { it.isNotBlank() }.filter { l -> try { org.json.JSONObject(l).optDouble("ts", Double.MAX_VALUE) > cut } catch (e: Exception) { true } }.joinToString("") { it + "\n" }
+    fun syncAll(local: Files, bases: Files, remote: Remote, device: String, parse: (String) -> Pair<String, Double>?, tries: Int = 3, cutoff: ((String) -> Long)? = null): Report {
         val remotePaths = remote.list()
         val paths = (local.list() + remotePaths).toSortedSet().toList()
         val rep = Report(files = paths.size)
@@ -165,7 +167,8 @@ object AgentSyncCore {
                 val rem = if (p in remotePaths || attempt > 0) remote.get(p) else null
                 val loc = local.read(p)
                 val base = bases.read(p)
-                val r = resolve(base, loc, rem, jsonl, parse, p.endsWith(".json")) ?: break
+                val cut = if (jsonl && cutoff != null) cutoff(p) else 0L
+                val r = resolve(base, if (cut > 0 && loc != null) dropOld(loc, cut) else loc, if (cut > 0 && rem != null) dropOld(rem, cut) else rem, jsonl, parse, p.endsWith(".json")) ?: break
                 try {
                     if (r.text != rem) remote.put(p, r.text, "sync $p from $device")
                     if (r.text != loc) { local.write(p, r.text); rep.pulled++ }

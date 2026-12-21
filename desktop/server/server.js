@@ -403,7 +403,7 @@ export function createApp({ store, distDir, modelsDir, llm = { chatOpenAI, chatL
             res.writeHead(200, { 'Content-Type': 'audio/wav', 'Cache-Control': 'no-store', 'Content-Length': wav.length }); return res.end(wav);
           } catch (e) { return json(res, 503, { error: String(e.message ?? e) }); }
         }
-        if (url.pathname === '/api/chat/clear' && req.method === 'POST') { state.hist.delete(charName()); state.lettaPrimed = false; return json(res, 200, { ok: true }); }
+        if (url.pathname === '/api/chat/clear' && req.method === 'POST') { store.useCharacter(charName()); store.clearHistory(); state.hist.delete(charName()); state.lettaPrimed = false; autoSync(); return json(res, 200, { ok: true }); }
         if (url.pathname === '/api/history' && req.method === 'GET') {
           liveSync(); const { name } = enter(); const dev = !!store.settings().dev?.enabled; const rows = store.recentHistory(40, true);
           const m = activeModel(); const relName = m?.builtin ? (m.variantOf ?? CHARACTERS.find((c) => c.file === m.file)?.name) : null;

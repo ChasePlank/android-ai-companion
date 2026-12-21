@@ -79,3 +79,18 @@ test('every character\'s chat matches across devices, both directions, and Roxan
   await runSync(b, { fetchImpl: gh.fetchImpl }); await runSync(a, { fetchImpl: gh.fetchImpl });
   assert.deepEqual(a.recentHistory(12, false, 'Fexa').map((m) => m.content), ['hi fexa', 'hey', 'from pc']);
 });
+
+test('clearing a chat on one device clears it on every device and old messages never come back', async () => {
+  const gh = fakeGitHub(); const a = mk(), b = mk();
+  for (const s of [a, b]) s.saveSettings({ sync: { enabled: true, repo: 'o/r', auto: true } });
+  const wait = () => new Promise((r) => setTimeout(r, 5));
+  for (const ch of ['Fexa', 'Roxanne']) { a.useCharacter(ch); a.appendHistory('user', `old ${ch}`); await wait(); }
+  await runSync(a, { fetchImpl: gh.fetchImpl }); await runSync(b, { fetchImpl: gh.fetchImpl });
+  assert.equal(b.recentHistory(5, false, 'Fexa').length, 1);
+  b.clearHistory('Fexa'); b.clearHistory('Roxanne'); await wait();
+  await runSync(b, { fetchImpl: gh.fetchImpl }); await runSync(a, { fetchImpl: gh.fetchImpl });
+  for (const ch of ['Fexa', 'Roxanne']) { assert.deepEqual(a.recentHistory(5, false, ch), []); assert.deepEqual(b.recentHistory(5, false, ch), []); }
+  a.useCharacter('Fexa'); a.appendHistory('user', 'new'); await wait();
+  await runSync(a, { fetchImpl: gh.fetchImpl }); await runSync(b, { fetchImpl: gh.fetchImpl });
+  assert.deepEqual(b.recentHistory(5, false, 'Fexa').map((m) => m.content), ['new']);
+});

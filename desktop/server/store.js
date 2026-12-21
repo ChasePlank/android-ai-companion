@@ -158,6 +158,12 @@ export class Store {
   syncLayouts() { const out = [this.agentLayout('Roxanne')]; const l = this.active('Loona'); if (l) out.push(this.agentLayout('Loona')); return out.filter((x, i, a) => a.findIndex((y) => y.key === x.key) === i); }
   /** Roxanne's (or an imported agent's) chat lives with its memory (companion/<agent>/history); every other character's chat is chars/<slug>/history and syncs under companion/chats/<slug>/. */
   historyRoot(char = this.char) { const l = this.agentLayout(char); return l.syncable ? l.root : this.#p('chars', charSlug(char)); }
+  /** Clears a chat everywhere: deletes this device's history and leaves a marker that makes every synced device drop everything up to now. */
+  clearHistory(char = this.char) {
+    const root = this.historyRoot(char); const now = Date.now();
+    fs.rmSync(path.join(root, 'history'), { recursive: true, force: true });
+    fs.mkdirSync(root, { recursive: true }); fs.writeFileSync(path.join(root, 'cleared.json'), JSON.stringify({ clearedAt: now, updatedAt: now }));
+  }
   appendHistory(role, content, extra = {}) {
     const root = this.historyRoot(); const ts = Date.now(); const d = new Date(ts);
     const f = path.join(root, 'history', `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}.jsonl`);
