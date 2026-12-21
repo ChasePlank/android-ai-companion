@@ -21,7 +21,7 @@ class ResearchActivity : Activity() {
     private val ui = Handler(Looper.getMainLooper())
     private val checks = LinkedHashMap<String, CheckBox>()
     private var char = "Roxanne"
-    private var baseline = "even"
+    private var baseMood = "even"
     private val bases = listOf("even", "happy", "playful", "affectionate", "content", "calm", "curious", "smug", "tired", "bored", "lonely", "sad", "anxious", "annoyed", "angry")
 
     override fun onCreate(state: Bundle?) {
@@ -80,10 +80,10 @@ class ResearchActivity : Activity() {
                 list.addView(box)
             }
         }
-        list.addView(Button(this).apply { text = "Baseline mood: $baseline (tap to change)"; setOnClickListener { baseline = bases[(bases.indexOf(baseline) + 1) % bases.size]; text = "Baseline mood: $baseline (tap to change)" } })
+        list.addView(Button(this).apply { text = "Baseline mood: $baseMood (tap to change)"; setOnClickListener { baseMood = bases[(bases.indexOf(baseMood) + 1) % bases.size]; text = "Baseline mood: $baseMood (tap to change)" } })
         list.addView(Button(this).apply { text = "Apply the facts I kept"; setOnClickListener {
             val ids = checks.filter { it.value.isChecked }.keys
-            try { val n = Research.apply(this@ResearchActivity, char, ids, baseline, 1.0); status.text = "Applied $n facts."; Mood.reset(this@ResearchActivity, char); render() } catch (e: IllegalArgumentException) { status.text = e.message ?: "Nothing applied" } } })
+            try { val n = Research.apply(this@ResearchActivity, char, ids, baseMood, 1.0); status.text = "Applied $n facts."; Mood.reset(this@ResearchActivity, char); render() } catch (e: IllegalArgumentException) { status.text = e.message ?: "Nothing applied" } } })
         list.addView(Button(this).apply { text = "Discard this research"; setOnClickListener { Research.discard(this@ResearchActivity, char); render() } })
     }
 }
