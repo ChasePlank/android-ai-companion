@@ -60,7 +60,7 @@ internal object AgentBrain {
         val names = (0 until tools.length()).map { tools.getJSONObject(it).getJSONObject("function").getString("name") }
         val msgs = JSONArray().put(JSONObject().put("role", "system").put("content", systemPrompt(c, agent, names)))
         var budget = user.length
-        val recent = AgentSync.recentHistory(c, agent, 12).asReversed().takeWhile { budget += it.second.length; budget < 6000 }.asReversed()
+        val recent = ChatSync.recent(c, CompanionCue.name, 12).asReversed().takeWhile { budget += it.second.length; budget < 6000 }.asReversed()
         for ((r, t) in recent) msgs.put(JSONObject().put("role", r).put("content", t))
         msgs.put(JSONObject().put("role", "user").put("content", user))
         var answer: String? = null
@@ -81,7 +81,7 @@ internal object AgentBrain {
         text = if (agent == null) RoxanneMemory.process(c, "Roxanne", text) else ChatStyle.tidy(c, Roleplay.afterReply(c, text))
         text = BodyControl.process("Roxanne", text)
         if (text.isEmpty()) text = "…"
-        AgentSync.appendHistory(c, agent, "user", user); AgentSync.appendHistory(c, agent, "assistant", text)
+        ChatSync.append(c, CompanionCue.name, "user", user); ChatSync.append(c, CompanionCue.name, "assistant", text)
         return text
     }
 }

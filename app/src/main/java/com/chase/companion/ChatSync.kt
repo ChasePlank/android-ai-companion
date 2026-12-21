@@ -55,6 +55,19 @@ internal object ChatSync {
         return out
     }
 
+    /** Saves one exchange line for [name] only (summon, "Hey <name>" and the chat screen all use this, so characters never share a history). */
+    fun append(c: Context, name: String, role: String, content: String) {
+        try {
+            val d = dir(c, name.removePrefix("naked ")); d.mkdirs(); val ts = System.currentTimeMillis()
+            val id = "p" + java.lang.Long.toString(ts, 36) + "-" + (role + content).hashCode().toUInt().toString(36)
+            fileFor(d, ts).appendText(JSONObject().put("id", id).put("ts", ts).put("role", role).put("content", content.take(8000)).toString() + "\n")
+            AgentSync.later(c, 4000)
+        } catch (e: Exception) { }
+    }
+    /** The last [n] messages of [name]'s own chat, oldest first. */
+    fun recent(c: Context, name: String, n: Int = 12): List<Pair<String, String>> =
+        rows(dir(c, name.removePrefix("naked "))).sortedBy { it.optLong("ts") }.takeLast(n).map { it.getString("role") to it.getString("content") }
+
     /** Writes any local message the synced history doesn't have yet. Also remembers when the chat was cleared on this device. */
     fun mirror(c: Context, name: String, history: JSONArray) {
         try {

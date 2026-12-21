@@ -17,7 +17,7 @@ swap('Regex("^\\\\s*(roxy|roxanne|loona|fexa)\\\\b', 'Regex("^\\\\s*(?:(?:hey|hi
 # Plain, constant notification text (the channel is created silent and minimal by SyncInitProvider).
 swap('.setContentTitle("Roxy — local listening TEST").setContentText(message.take(180))', '.setContentTitle("Roxy").setContentText("Listening for “Hey Roxy”")')
 # Save each exchange to the history that syncs with the desktop app.
-swap('if (answer.isEmpty()) throw IOException("Empty local reply")', 'if (answer.isEmpty()) throw IOException("Empty local reply")\n                AgentSync.appendHistory(this, AgentSync.activeAgent(this), "user", prompt); AgentSync.appendHistory(this, AgentSync.activeAgent(this), "assistant", answer)')
+swap('if (answer.isEmpty()) throw IOException("Empty local reply")', 'if (answer.isEmpty()) throw IOException("Empty local reply")\n                ChatSync.append(this, CompanionCue.name, "user", prompt); ChatSync.append(this, CompanionCue.name, "assistant", answer)')
 # Body movement: tell the model about its body, and act on the tags in its reply.
 swap('put("content", CharacterPersona.prompt(this,CompanionCue.name))', 'put("content", CharacterPersona.prompt(this,CompanionCue.name) + BodyControl.help(CompanionCue.name))')
 swap('val answer = RoxanneMemory.process(', 'val answer = BodyControl.process(CompanionCue.name, RoxanneMemory.process(')
