@@ -12,11 +12,17 @@ import android.widget.ScrollView
  * and the Send / Stop / Clear buttons become one compact row. Other pages are left exactly as they were.
  */
 internal object ChatLayout {
-    fun install(panel: LinearLayout, scroll: ScrollView, isChat: () -> Boolean) {
+    /** What the screen builder needs from the activity. */
+    class Nav(
+        val page: () -> String, val hasCharacter: () -> Boolean, val name: () -> String,
+        val colors: () -> IntArray,            // card, ink, accent
+        val go: (String) -> Unit, val switchCharacter: () -> Unit, val open: (Class<*>) -> Unit, val title: (String) -> Unit,
+    )
+    fun install(panel: LinearLayout, scroll: ScrollView, nav: Nav) {
         var pending = false
         fun refresh() {
             pending = false
-            try { apply(panel, scroll, isChat()) } catch (e: Exception) { }
+            try { Screens.build(panel, nav); apply(panel, scroll, nav.page()) } catch (e: Exception) { }
         }
         panel.setOnHierarchyChangeListener(object : ViewGroup.OnHierarchyChangeListener {
             override fun onChildViewAdded(parent: View?, child: View?) { if (!pending) { pending = true; panel.post { refresh() } } }
@@ -24,13 +30,14 @@ internal object ChatLayout {
         })
     }
 
-    private fun apply(panel: LinearLayout, scroll: ScrollView, chat: Boolean) {
+    private fun apply(panel: LinearLayout, scroll: ScrollView, page: String) {
+        val chat = page == "Chat"
         val root = scroll.parent as? LinearLayout ?: return
         val surface = (0 until root.childCount).map { root.getChildAt(it) }.firstOrNull { it is android.view.SurfaceView }
         val sl = scroll.layoutParams as? LinearLayout.LayoutParams
         if (surface != null && sl != null) {
             val ql = surface.layoutParams as LinearLayout.LayoutParams
-            val (sw, cw) = if (chat) 0.5f to 4f else 1f to 1.2f
+            val (sw, cw) = when (page) { "Chat" -> 0.5f to 4f; "Full Rig Inspection" -> 3f to 0.45f; "Menu", "Tools" -> 0.4f to 3f; else -> 1f to 1.2f }
             if (ql.weight != sw || sl.weight != cw) { ql.weight = sw; sl.weight = cw; surface.layoutParams = ql; scroll.layoutParams = sl }
         }
         if (!chat) return

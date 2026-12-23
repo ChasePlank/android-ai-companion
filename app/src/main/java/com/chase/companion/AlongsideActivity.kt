@@ -131,7 +131,10 @@ class AlongsideActivity : Activity() {
         val toolbar = LinearLayout(this); button(toolbar, "‹") { back() }.layoutParams = LinearLayout.LayoutParams(dp(52), dp(52)); toolbarTitle = label("Alongside", 19f); toolbar.addView(toolbarTitle, LinearLayout.LayoutParams(0, -2, 1f)); button(toolbar, "⚙") { navigate("Settings") }.layoutParams = LinearLayout.LayoutParams(dp(52), dp(52)); root.addView(toolbar)
         val surface = if (character >= 0) SurfaceView(this).also { root.addView(it, LinearLayout.LayoutParams(-1, 0, 1f)) } else null
         status = label(if (character >= 0) "Loading ${names[character]}…" else "Choose a character before opening model controls.", 12f); root.addView(status)
-        panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; scroll = ScrollView(this).apply { addView(panel) }; root.addView(scroll, LinearLayout.LayoutParams(-1, 0, if (surface == null) 1f else 1.2f)); setContentView(root); root.requestApplyInsets(); ChatLayout.install(panel, scroll) { page == "Chat" && character >= 0 }
+        panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; scroll = ScrollView(this).apply { addView(panel) }; root.addView(scroll, LinearLayout.LayoutParams(-1, 0, if (surface == null) 1f else 1.2f)); setContentView(root); root.requestApplyInsets(); ChatLayout.install(panel, scroll, ChatLayout.Nav(
+            page = { if (character >= 0) page else "" }, hasCharacter = { character >= 0 }, name = { if (character >= 0) names[character] else "" },
+            colors = { intArrayOf(card, ink, accent) }, go = { enterPage(it) }, switchCharacter = { promptCharacter(page) },
+            open = { cls -> startActivity(Intent(this, cls)) }, title = { toolbarTitle.text = it }))
         tts = TextToSpeech(applicationContext) { result -> runOnUiThread { if (alive && result == TextToSpeech.SUCCESS) { val language = tts?.setLanguage(Locale.US); voiceReady = language != TextToSpeech.LANG_MISSING_DATA && language != TextToSpeech.LANG_NOT_SUPPORTED } } }
         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(id: String) { runOnUiThread { if (alive && id == utterance) speaking = true } }
