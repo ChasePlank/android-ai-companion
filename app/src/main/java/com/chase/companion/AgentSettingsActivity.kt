@@ -105,6 +105,24 @@ class AgentSettingsActivity : Activity() {
         val charBtn = Button(this).apply { text = "Character: $persChar (tap to change)"; setOnClickListener { val all = listOf("Roxanne", "Fexa", "Loona"); persChar = all[(all.indexOf(persChar) + 1) % all.size]; text = "Character: $persChar (tap to change)"; persShow() } }
         p.addView(charBtn)
         button("Upload a personality file") { pendingPersChar = persChar; startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 13) }
+        h("Chat model")
+        note("Bundled Qwen3-4B always works. Gemma 4 E2B is a more conversational model you download once (about 3 GB, so use Wi-Fi). Your chats and memories stay as they are when you switch.")
+        val gemOut = TextView(this).apply { textSize = 13f }; val gemStop = java.util.concurrent.atomic.AtomicBoolean(false); val gemBusy = java.util.concurrent.atomic.AtomicBoolean(false)
+        fun gemShow(extra: String = "") { gemOut.text = "In use: ${ChatModel.label(this)}. " + (if (ChatModel.installed(this)) "Gemma 4 E2B is downloaded (${ChatModel.size(this) / 1000000} MB)." else "Gemma 4 E2B is not downloaded.") + (if (extra.isEmpty()) "" else "\n$extra") }
+        p.addView(gemOut); gemShow()
+        button("Download Gemma 4 E2B") {
+            if (ChatModel.installed(this)) { gemShow("Already downloaded."); return@button }
+            if (!gemBusy.compareAndSet(false, true)) { gemShow("Already downloading."); return@button }
+            gemStop.set(false); gemShow("Starting download...")
+            Thread {
+                val result = try { ChatModel.download(this, { m -> runOnUiThread { gemShow(m) } }) { gemStop.get() }; ChatModel.select(this, true); "Done. Gemma 4 E2B is now answering your chats." } catch (e: Exception) { e.message ?: e.javaClass.simpleName }
+                gemBusy.set(false); runOnUiThread { gemShow(result) }
+            }.start()
+        }
+        button("Pause download") { gemStop.set(true) }
+        button("Use Gemma 4 E2B") { if (ChatModel.installed(this)) { ChatModel.select(this, true); OfflineAi.release(); gemShow("Switched to Gemma 4 E2B.") } else gemShow("Download it first.") }
+        button("Use bundled Qwen3-4B") { ChatModel.select(this, false); OfflineAi.release(); gemShow("Switched to the bundled Qwen3-4B.") }
+        button("Delete the Gemma download") { if (gemBusy.get()) gemShow("Pause the download first.") else { ChatModel.remove(this); OfflineAi.release(); gemShow("Gemma download deleted.") } }
         button("Research this character from the web") { startActivity(Intent(this, ResearchActivity::class.java).putExtra("char", persChar)) }
         field("Google search key (optional; DuckDuckGo is used without it)", AgentBrain.prefs(this).getString("googleKey", "").orEmpty(), true) { AgentBrain.prefs(this).edit().putString("googleKey", it.trim()).apply() }
         field("Google search engine ID (optional)", AgentBrain.prefs(this).getString("googleCx", "").orEmpty()) { AgentBrain.prefs(this).edit().putString("googleCx", it.trim()).apply() }

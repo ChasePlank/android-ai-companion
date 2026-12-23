@@ -7,7 +7,7 @@ import tempfile
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-SOURCE = '8642541b255bfb5dc39cd351a178be09013a55d6'
+SOURCE = 'b10000'  # llama.cpp release tag: first-class Gemma 4 support and the stable llama_decode API
 REV = '8e42d41f70cb6c571f58c3f31bd9287b372d97cc'
 REPO = 'Qwen/Qwen3-0.6B-GGUF'
 REMOTE = 'Qwen3-0.6B-Q4_K_M.gguf'
@@ -28,7 +28,7 @@ if not (source / '.alongside-revision').exists() or (source / '.alongside-revisi
     with tempfile.TemporaryDirectory() as work:
         work = pathlib.Path(work)
         archive = work / 'source.tar.gz'
-        fetch(f'https://codeload.github.com/ggml-org/llama.cpp/tar.gz/{SOURCE}', archive)
+        fetch(f'https://codeload.github.com/ggml-org/llama.cpp/tar.gz/refs/tags/{SOURCE}', archive)
         with tarfile.open(archive) as tar:
             tar.extractall(work / 'unpacked', filter='data')
         unpacked = work / 'unpacked' / ('llama.cpp-' + SOURCE)

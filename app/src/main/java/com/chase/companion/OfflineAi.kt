@@ -25,6 +25,9 @@ internal object OfflineAi {
     @JvmStatic private external fun cancelNative()
     @JvmStatic private external fun runNative(path: String, input: ByteArray, threads: Int, sink: Sink): DoubleArray
     private fun stop() { cancelled = true; if (nativeError == null) cancelNative() }
+    @JvmStatic private external fun releaseNative()
+    /** Frees the resident model (used when switching chat models). */
+    fun release() { if (nativeError == null && !busy.get()) try { releaseNative() } catch (e: Throwable) { } }
     private fun prepare(a: Activity, progress: (String) -> Unit): File {
         val meta = JSONObject(a.assets.open("offline/model.json").bufferedReader().use { it.readText() })
         val hash = meta.getString("sha256")

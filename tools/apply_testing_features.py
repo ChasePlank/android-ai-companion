@@ -56,7 +56,7 @@ s = s[:a] + '''    private fun submit(raw: String) {
                 busy = false
                 if (answer != null) { history.put(JSONObject().put("role", "assistant").put("content", answer).put("time", System.currentTimeMillis())); writeHistory() }
                 if (page == "Chat") { renderPage(); if (answer != null) speak(answer) }
-                status.text = error ?: "Bundled Qwen3-4B reply received."
+                status.text = error ?: "${ChatModel.label(this)} reply received."
             }
         }
     }
@@ -91,7 +91,7 @@ q.write_text(o.replace(anchor, r'''    fun cancelChat() { if (busy.get()) stop()
         cancelled = false; resetNative()
         worker.execute {
             try {
-                val model = prepare(a) { note -> a.runOnUiThread { phase(note) } }
+                val model = ChatModel.file(a) ?: prepare(a) { note -> a.runOnUiThread { phase(note) } }
                 val reserve = CharacterPersona.size(a, name)
                 val window = fitTurns(turns, 9500 - reserve - text.length)
                 val prompt = buildString {
@@ -100,7 +100,7 @@ q.write_text(o.replace(anchor, r'''    fun cancelChat() { if (busy.get()) stop()
                     append("<|im_start|>user\n").append(content(text)).append("\n/no_think<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n")
                 }
                 val bytes = ByteArrayOutputStream()
-                runNative(model.absolutePath, prompt.toByteArray(Charsets.UTF_8), (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4), object : Sink { override fun phase(text: String) { a.runOnUiThread { phase(text) } }; override fun chunk(chunk: ByteArray) { bytes.write(chunk) } })
+                runNative(model.absolutePath, ChatModel.format(a, prompt).toByteArray(Charsets.UTF_8), (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4), object : Sink { override fun phase(text: String) { a.runOnUiThread { phase(text) } }; override fun chunk(chunk: ByteArray) { bytes.write(chunk) } })
                 check(!cancelled) { "Cancelled" }; val answer = bytes.toString(Charsets.UTF_8.name()).trim(); check(answer.isNotEmpty()) { "Empty reply" }
                 a.runOnUiThread { done(answer, null) }
             } catch (e: Exception) { a.runOnUiThread { done(null, "Local inference failed: ${e.message}. Your full chat is still saved; only the newest part is sent to the model. Try a shorter message.") } } finally { busy.set(false) }
